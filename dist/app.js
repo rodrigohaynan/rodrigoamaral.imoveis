@@ -1,112 +1,1653 @@
-(()=>{
-const $=s=>document.querySelector(s), esc=v=>String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])), money=v=>Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0}), uid=()=>crypto.randomUUID(), today=()=>new Date().toLocaleDateString("sv-SE"), stamp=()=>new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}), initials=s=>s.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase();
-const paths={home:'<path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/>',dashboard:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',chat:'<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H3l2-4a8.5 8.5 0 1 1 16-4.5Z"/>',users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9"/><circle cx="9" cy="7" r="4"/><path d="M17 3a4 4 0 0 1 0 8"/>',funnel:'<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2l2 3 4-.2.5 4 3 3-3 3-.5 4-4-.2-2 3-2-3-4 .2-.5-4-3-3 3-3 .5-4 4 .2z"/>',bot:'<rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 3v4M9 12v2m6-2v2M9 17h6M1 12v4m22-4v4"/>',plug:'<path d="M10 2v5m4-5v5M7 7h10v4a5 5 0 0 1-10 0zm5 9v6"/>',plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',send:'<path d="m3 3 18 9-18 9 4-9-4-9zm4 9h14"/>',instagram:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>',facebook:'<path d="M15 21v-8h3l1-4h-4V7c0-1.5.7-2 2-2h2V2h-3c-3.2 0-5 2-5 5v2H8v4h3v8"/>',email:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/>',site:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c4 4 4 14 0 18-4-4-4-14 0-18"/>',whatsapp:'<path d="M20.5 11.8a8.4 8.4 0 0 1-12.4 7.4L3 21l1.6-5.1a8.4 8.4 0 1 1 15.9-4.1Z"/><path d="M8 8c0 4 3 7 7 7l1-2-3-1-1 1-2-2 1-1-1-3z"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',check:'<path d="m4 12 5 5L20 6"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/>',edit:'<path d="m15 4 5 5M4 20l1-5L17 3l4 4L9 19z"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"/>',back:'<path d="m15 5-7 7 7 7"/>'};
-const icon=(name)=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.home}</svg>`;
-const channels={whatsapp:"WhatsApp",instagram:"Instagram Direct",ig_comment:"Instagram comentário",facebook:"Facebook Messenger",fb_comment:"Facebook comentário",email:"E-mail",site:"Site",meta_ads:"Anúncios Meta"};
-const channelIcon=ch=>`<span class="channelicon ${esc(ch)}">${icon(ch==="ig_comment"?"instagram":ch==="fb_comment"||ch==="meta_ads"?"facebook":ch)}</span>`;
-const stages=["Novo contato","Qualificado","Imóveis apresentados","Visita agendada","Proposta","Fechado","Perdido"];
-const stageBadge=s=>`<span class="badge ${s==="Fechado"?"green":s==="Perdido"?"red":s==="Visita agendada"?"green":s==="Proposta"?"hot":"blue"}">${esc(s)}</span>`;
-const intents=["Comprar","Vender","Locação anual","Temporada","Administração","Indefinido"];
-const initial=()=>{
-let t=today(), leads=[
-{id:"l1",name:"Mariana Costa",channel:"whatsapp",intent:"Comprar",stage:"Visita agendada",budget:600000,city:"Itapoá",beds:3,phone:"",broker:"Rodrigo",status:"Quente",ai:true,messages:[{from:"client",text:"Oi! Estou procurando uma casa em Itapoá até 600 mil.",time:"09:12"},{from:"lia",text:"Olá, Mariana! Sou a LIA, assistente virtual da Rodrigo Amaral. Quantos quartos você precisa?",time:"09:12"},{from:"client",text:"3 quartos, de preferência perto da praia.",time:"09:13"},{from:"lia",text:"Encontrei a Casa Jardim do Mar (R$ 549.000) e o Sobrado Costa Azul (R$ 589.000) no nosso estoque demonstrativo. Posso agendar uma visita com um corretor?",time:"09:14"},{from:"client",text:"Pode ser sábado de manhã?",time:"09:15"}]},
-{id:"l2",name:"Rafael Oliveira",channel:"instagram",intent:"Temporada",stage:"Qualificado",budget:600,city:"Itapoá",beds:2,phone:"",broker:"Ana",status:"Morno",ai:true,messages:[{from:"client",text:"Boa tarde! Vocês têm apartamento para temporada em janeiro?",time:"10:20"},{from:"lia",text:"Olá, Rafael! Qual o período da sua estadia e quantas pessoas ficarão no imóvel?",time:"10:20"}]},
-{id:"l3",name:"Carlos Souza",channel:"facebook",intent:"Vender",stage:"Novo contato",budget:0,city:"Itapoá",beds:0,phone:"",broker:"Não atribuído",status:"Morno",ai:true,messages:[{from:"client",text:"Tenho um terreno em Itapoá e gostaria de anunciar para venda.",time:"11:03"}]},
-{id:"l4",name:"Ana Martins",channel:"email",intent:"Locação anual",stage:"Proposta",budget:2800,city:"Itapoá",beds:2,phone:"",broker:"Rodrigo",status:"Quente",ai:false,messages:[{from:"client",text:"Gostaria de receber os detalhes da locação do apartamento.",time:"08:45"},{from:"human",text:"Olá, Ana! Estou preparando a proposta para você.",time:"08:52"}]},
-{id:"l5",name:"Pedro Almeida",channel:"site",intent:"Comprar",stage:"Imóveis apresentados",budget:850000,city:"Itapoá",beds:3,phone:"",broker:"Ana",status:"Morno",ai:true,messages:[{from:"client",text:"Gostaria de conhecer imóveis para investimento até 850 mil.",time:"12:10"}]},
-{id:"l6",name:"Beatriz Lima",channel:"whatsapp",intent:"Comprar",stage:"Fechado",budget:440000,city:"Itapoá",beds:2,phone:"",broker:"Rodrigo",status:"Quente",ai:false,messages:[{from:"human",text:"Parabéns pela aquisição do seu novo imóvel!",time:"Ontem"}]}];
-return {leads,properties:[{id:"p1",title:"Casa Jardim do Mar",type:"Casa",intent:"Comprar",price:549000,city:"Itapoá",neighborhood:"Itapema do Norte",beds:3,baths:2,area:122,status:"Disponível"},{id:"p2",title:"Sobrado Costa Azul",type:"Sobrado",intent:"Comprar",price:589000,city:"Itapoá",neighborhood:"Balneário Paese",beds:3,baths:3,area:135,status:"Disponível"},{id:"p3",title:"Apartamento Brisa da Orla",type:"Apartamento",intent:"Locação anual",price:2700,city:"Itapoá",neighborhood:"Centro",beds:2,baths:2,area:78,status:"Disponível"},{id:"p4",title:"Apartamento Vista Mar",type:"Apartamento",intent:"Temporada",price:480,city:"Itapoá",neighborhood:"Barra do Saí",beds:2,baths:1,area:62,status:"Disponível"},{id:"p5",title:"Terreno Recanto das Palmeiras",type:"Terreno",intent:"Comprar",price:240000,city:"Itapoá",neighborhood:"Pontal",beds:0,baths:0,area:360,status:"Disponível"},{id:"p6",title:"Residência Mar e Sol",type:"Casa",intent:"Comprar",price:790000,city:"Itapoá",neighborhood:"Itapema do Norte",beds:4,baths:3,area:180,status:"Reservado"}],appointments:[{id:"a1",leadId:"l1",propertyId:"p1",date:t,time:"10:00",broker:"Rodrigo",status:"Confirmada"}],aiEnabled:true,autoQualify:true,autoMatch:true,company:"Rodrigo Amaral",settings:{},activities:[]};};
-let state;try{state=JSON.parse(localStorage.getItem("viva-orla-demo-v1"))||initial();}catch{state=initial()} 
-let page="dashboard",selected=state.leads[0]?.id,filter="all",query="",mobileChat=false,propFilter="all",searchProp="",searchLead="",simulate=false;
-const save=()=>{localStorage.setItem("viva-orla-demo-v1",JSON.stringify(state))},lead=id=>state.leads.find(l=>l.id===id),prop=id=>state.properties.find(p=>p.id===id),toast=msg=>{let el=$("#toast");el.textContent=msg;el.className="toast";el.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display="none",3000)};
-const nav=[["dashboard","dashboard","Visão geral"],["inbox","chat","Conversas"],["leads","users","Clientes"],["pipeline","funnel","Funil comercial"],["properties","home","Catálogo"],["sources","site","Fontes de imóveis"],["calendar","calendar","Agenda"],["followups","clock","Follow-ups"],["lia","bot","Assistente LIA"],["integrations","plug","Integrações"]];
-const currentTitle=()=>nav.find(n=>n[0]===page)?.[2]||"CRM";
-function go(p){page=p;mobileChat=false;query="";render()}
-const button=(label,onclick,primary=false,ico="")=>`<button class="btn ${primary?"primary":""}" data-action="${esc(onclick)}">${ico?icon(ico):""}${esc(label)}</button>`;
-const title=(h,sub,action="")=>`<div class="pagetitle"><div><h1>${esc(h)}</h1><p class="sub">${esc(sub)}</p></div>${action}</div>`;
-const contact=l=>`<div class="contact"><span class="avatar">${esc(initials(l.name))}</span><div><b>${esc(l.name)}</b><small>${esc(l.intent)} · ${esc(l.city||"Local a definir")}</small></div></div>`;
-function shell(body){return `<aside class="sidebar"><div class="brand"><img class="brand-logo" src="logo-rodrigo-amaral.webp" alt="Rodrigo Amaral — Corretor de Imóveis" width="512" height="512"><span class="brand-caption">CRM IMOBILIÁRIO</span></div><div class="company"><div><b>${esc(state.company)}</b><span>CRECI/MS 6256</span></div></div><div class="navlabel">OPERAÇÃO COMERCIAL</div><nav class="nav">${nav.slice(0,8).map(n=>`<button class="${page===n[0]?"active":""}" data-action="go:${n[0]}">${icon(n[1])}${n[2]}${n[0]==="inbox"?`<span class="count">${state.leads.filter(x=>!["Fechado","Perdido"].includes(x.stage)).length}</span>`:""}</button>`).join("")}</nav><div class="navlabel" style="margin-top:26px">INTELIGÊNCIA E CANAIS</div><nav class="nav">${nav.slice(8).map(n=>`<button class="${page===n[0]?"active":""}" data-action="go:${n[0]}">${icon(n[1])}${n[2]}</button>`).join("")}</nav><div class="sidebar-bottom"><div class="lia-status">${icon("bot")}<div><b>LIA · ${state.aiEnabled?"Simulação ativa":"Pausada"}</b><small>${state.aiEnabled?"Ambiente de demonstração":"Ative em Agente LIA"}</small></div>${state.aiEnabled?'<span class="dot"></span>':""}</div></div></aside><div class="shell"><header class="topbar"><div style="display:flex;align-items:center;gap:10px"><button class="btn menu-toggle icon-only" aria-label="Menu" data-action="menu">${icon("menu")}</button><div class="crumb">CRM / <strong>${currentTitle()}</strong></div></div><div class="topright"><span class="demo">AMBIENTE DE DEMONSTRAÇÃO</span><div class="user"><img class="avatar brand-avatar" src="logo-rodrigo-amaral.webp" alt="" width="37" height="37"><div><b>Rodrigo Amaral</b><small>Operação demonstrativa</small></div></div></div></header><main class="main">${body}</main></div>`}
-const stat=(name,value,caption,i)=>`<div class="card stat"><div class="stat-top"><span>${name}</span><span class="stat-icon">${icon(i)}</span></div><div class="stat-value">${value}</div><small>${caption}</small></div>`;
-function leadTable(list,action=true){return `<div class="tablewrap"><table><thead><tr><th>CLIENTE</th><th>ORIGEM</th><th>ORÇAMENTO</th><th>ETAPA</th><th>CORRETOR</th>${action?"<th></th>":""}</tr></thead><tbody>${list.map(l=>`<tr data-action="open:${esc(l.id)}" class="clickable"><td>${contact(l)}</td><td><span style="display:flex;align-items:center;gap:6px">${channelIcon(l.channel)}${channels[l.channel]}</span></td><td>${l.budget?money(l.budget):"A definir"}</td><td>${stageBadge(l.stage)}</td><td>${esc(l.broker)}</td>${action?`<td><button class="btn icon-only" data-action="editLead:${esc(l.id)}" aria-label="Editar">${icon("edit")}</button></td>`:""}</tr>`).join("")||'<tr><td colspan="6" class="empty">Nenhum cliente encontrado.</td></tr>'}</tbody></table></div>`}
-function dashboard(){let live=state.leads.filter(l=>!["Fechado","Perdido"].includes(l.stage)), max=Math.max(1,...stages.map(s=>state.leads.filter(l=>l.stage===s).length));return title("Olá, Rodrigo!","Acompanhe as oportunidades e a operação comercial.",button("Simular entrada","newIncoming",true,"chat"))+`<div class="stats">${stat("Clientes ativos",live.length,"Leads em acompanhamento","users")}${stat("Conversas com LIA",live.filter(l=>l.ai).length,"Assistente em modo demonstrativo","chat")}${stat("Visitas agendadas",state.appointments.filter(a=>a.status!=="Cancelada").length,"Compromissos na agenda","calendar")}${stat("Imóveis disponíveis",state.properties.filter(isCurrent).length,"Catálogo cadastrado","home")}</div><div class="two"><section class="card panel"><div class="sectionhead"><h2>Funil de vendas</h2><button class="simplelink" data-action="go:pipeline">Ver funil</button></div>${stages.slice(0,6).map((s,i)=>{let n=state.leads.filter(l=>l.stage===s).length;return `<div class="funnelrow"><span>${esc(s)}</span><div class="funnelbar"><i style="width:${100*n/max}%;background:${["#cad3de","#b9d84a","#88b347","#5a9442","#397441","#255238"][i]}"></i></div><strong>${n}</strong></div>`}).join("")}</section><section class="card panel"><div class="sectionhead"><h2>Origem dos clientes</h2><button class="simplelink" data-action="go:integrations">Gerenciar canais</button></div>${Object.keys(channels).map(c=>`<div class="channelrow">${channelIcon(c)}<span class="channelname">${channels[c]}</span><strong>${state.leads.filter(l=>leadChannels(l).includes(c)).length}</strong><span class="muted">leads</span></div>`).join("")}</section></div><section class="card sectiontable"><div class="sectionhead"><h2>Oportunidades recentes</h2><button class="simplelink" data-action="go:leads">Ver todos</button></div>${leadTable(state.leads.slice(0,6),false)}</section>`}
-function leads(){let list=state.leads.filter(l=>(l.name+" "+l.city+" "+l.intent).toLowerCase().includes(searchLead.toLowerCase()));return title("Clientes","Cadastre e acompanhe todos os potenciais clientes.",button("Novo cliente","newLead",true,"plus"))+`<div class="toolbar"><input id="leadSearch" class="search" placeholder="Buscar nome, cidade ou objetivo" value="${esc(searchLead)}">${button("Exportar JSON","export")}</div><section class="card sectiontable">${leadTable(list)}</section>`}
-function pipeline(){return title("Funil comercial","Organize as oportunidades conforme evoluem.",button("Novo cliente","newLead",true,"plus"))+`<div class="kanban">${stages.map(s=>`<section class="kan-col" data-drop="${esc(s)}"><div class="kan-head"><span>${esc(s)}</span><span class="badge">${state.leads.filter(l=>l.stage===s).length}</span></div>${state.leads.filter(l=>l.stage===s).map(l=>`<article class="kan-card" draggable="true" data-drag="${l.id}"><div style="display:flex;gap:8px;align-items:center">${channelIcon(l.channel)}<b>${esc(l.name)}</b></div><p>${esc(l.intent)} · ${esc(l.city||"A definir")}</p><strong>${l.budget?money(l.budget):"Valor a definir"}</strong><p>${esc(l.broker)}</p><span class="badge ${l.status==="Quente"?"hot":"gray"}">${esc(l.status)}</span><select data-stage="${l.id}" aria-label="Mover etapa">${options(stages,l.stage)}</select><button class="simplelink" style="margin-top:10px" data-action="open:${l.id}">Abrir conversa</button></article>`).join("")||'<p class="sub" style="padding:8px">Sem oportunidades</p>'}</section>`).join("")}</div>`}
-const channelDetails={whatsapp:["WhatsApp Cloud API","Conectar número comercial e receber mensagens por webhook.",["Conta empresarial Meta e conta WhatsApp Business","Número comercial e ID do número","Token seguro no servidor e webhook verificado","Modelos aprovados para mensagens fora da janela de atendimento"]],instagram:["Instagram Messaging API","Centralizar mensagens diretas de uma conta profissional.",["Conta profissional do Instagram","Aplicativo Meta com permissões de mensagens","Token no servidor e eventos de webhook"]],facebook:["Messenger + Lead Ads","Receber conversas da página e leads dos anúncios.",["Página do Facebook","Aplicativo Meta e permissões de mensagens/lead retrieval","Webhook e associação à campanha"]],email:["Gmail / Microsoft / IMAP","Registrar mensagens de e-mail e permitir respostas centralizadas.",["Conta comercial e autorização OAuth ou API do provedor","Webhook/notificações e autorização de envio","Configuração segura no servidor"]],site:["Chat do site","Conectar o site imobiliário à central de atendimento.",["Widget de chat em um site autorizado","Endpoint autenticado para registrar leads","Aviso de privacidade e opção de atendimento humano"]]};
-channelDetails.ig_comment=["Instagram comentários","Receber comentários de publicações e responder pela API oficial quando permitido.",["Conta profissional autorizada","Permissões de comentários e webhooks","Regras de resposta privada e consentimento"]];channelDetails.fb_comment=["Facebook comentários","Receber comentários de páginas autorizadas.",["Página profissional","Permissões e webhooks Meta","Revisão de respostas públicas e privadas"]];channelDetails.meta_ads=["Meta Lead Ads","Registrar interessados vindos de formulários e campanhas.",["Conta de anúncios autorizada","Permissão leads_retrieval","Webhook e atribuição de origem"]];channelDetails.calendar=["Google Agenda","Consultar horários livres e sincronizar visitas.",["Autorização OAuth do Google Agenda","Consulta de disponibilidade free/busy e criação de eventos","Evitar conflitos, duplicação e envio sem confirmação"]];
-function integrations(){return title("Integrações","Conecte os canais oficiais e serviços de inteligência.")+`<div class="info-box">Nenhum canal externo está conectado. Não insira senhas ou tokens neste ambiente demonstrativo. A ativação real exige uma configuração segura no servidor.</div><div class="integration-grid">${[...Object.keys(channels),"calendar"].map(ch=>`<article class="card integration"><div class="header">${channelIcon(ch)}<div><h3>${channels[ch]||"Google Agenda"}</h3><small class="muted">${channelDetails[ch][0]}</small></div><span class="badge gray">Pendente</span></div><p>${channelDetails[ch][1]}</p>${button("Ver requisitos","connect:"+ch)}</article>`).join("")}<article class="card integration"><div class="header"><span class="channelicon site">${icon("bot")}</span><div><h3>OpenAI + banco de dados</h3><small class="muted">IA conversacional e estoque real</small></div><span class="badge gray">Pendente</span></div><p>Ativar IA com acesso controlado ao estoque e aos dados de clientes.</p>${button("Ver requisitos","connect:ai")}</article></div>`}
-function options(values,value){return values.map(v=>`<option value="${esc(v)}" ${v===value?"selected":""}>${esc(v)}</option>`).join("")}
-function modal(title,body,formHandler){$("#modal").innerHTML=`<div class="modalback"><div class="modalbox" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modalhead"><h2>${esc(title)}</h2><button class="btn icon-only" aria-label="Fechar" data-action="closeModal">${icon("close")}</button></div>${body}</div></div>`;if(formHandler)$("#modal form").onsubmit=e=>{e.preventDefault();formHandler(Object.fromEntries(new FormData(e.currentTarget)));};$("#modal input, #modal select, #modal textarea")?.focus()}
-const closeModal=()=>$("#modal").innerHTML="";
-const field=(label,name,value="",type="text",extra="",full=false)=>`<div class="field ${full?"full":""}"><label for="f-${name}">${esc(label)}</label><input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${extra}></div>`;
-const selectField=(label,name,vs,val,full=false)=>`<div class="field ${full?"full":""}"><label for="f-${name}">${esc(label)}</label><select id="f-${name}" name="${name}">${options(vs,val)}</select></div>`;
-const form=(fields,submit="Salvar")=>`<form><div class="form-grid">${fields}</div><div class="formactions">${button("Cancelar","closeModal")}<button class="btn primary" type="submit">${esc(submit)}</button></div></form>`;
-function norm(s){return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
-function parseMoney(raw){let t=norm(raw),m=t.match(/(?:r\$\s*|ate\s+|orcamento\s+(?:de\s+)?|por\s+)(\d+(?:[.,]\d+)*)\s*(milhao|milhoes|mil|k)?/);if(!m)m=t.match(/(\d+(?:[.,]\d+)*)\s*(milhao|milhoes|mil|k)\b/);if(!m)return null;let n=m[1];if(m[2])return parseFloat(n.replace(",", "."))*(m[2]==="mil"||m[2]==="k"?1000:1000000);return Number(n.replace(/\./g,"").replace(",","."))}
+import {
+  $,
+  esc,
+  money,
+  uid,
+  today,
+  stamp,
+  initials,
+  channels,
+  stages,
+  intents,
+  state,
+  save,
+  storageError,
+  lead,
+  prop,
+  norm,
+  safeURL,
+  sourceById,
+  sourceLink,
+  leadChannels,
+  memory,
+  isCurrent,
+  displayDate,
+  datePlus,
+  nowDate,
+  timeToMin,
+  slotFree,
+  findSlots,
+  selectMatches,
+  listingText,
+  receive,
+  followupQueue,
+  googleLink,
+} from "./core.js";
+import { icon } from "./icons.js";
+let page = "dashboard",
+  selected = state.leads[0]?.id,
+  filter = "all",
+  query = "",
+  mobileChat = false,
+  propFilter = "all",
+  searchProp = "",
+  searchLead = "",
+  simulate = false;
+const currentTitle = () => nav.find((n) => n[0] === page)?.[2] || "CRM";
+const button = (label, onclick, primary = false, ico = "") =>
+  `<button type="button" class="btn ${primary ? "primary" : ""}" data-action="${esc(onclick)}">${ico ? icon(ico) : ""}${esc(label)}</button>`;
+const channelDetails = {
+  whatsapp: [
+    "WhatsApp Cloud API",
+    "Conectar número comercial e receber mensagens por webhook.",
+    [
+      "Conta empresarial Meta e conta WhatsApp Business",
+      "Número comercial e ID do número",
+      "Token seguro no servidor e webhook verificado",
+      "Modelos aprovados para mensagens fora da janela de atendimento",
+    ],
+  ],
+  instagram: [
+    "Instagram Messaging API",
+    "Centralizar mensagens diretas de uma conta profissional.",
+    [
+      "Conta profissional do Instagram",
+      "Aplicativo Meta com permissões de mensagens",
+      "Token no servidor e eventos de webhook",
+    ],
+  ],
+  facebook: [
+    "Messenger + Lead Ads",
+    "Receber conversas da página e leads dos anúncios.",
+    [
+      "Página do Facebook",
+      "Aplicativo Meta e permissões de mensagens/lead retrieval",
+      "Webhook e associação à campanha",
+    ],
+  ],
+  email: [
+    "Gmail / Microsoft / IMAP",
+    "Registrar mensagens de e-mail e permitir respostas centralizadas.",
+    [
+      "Conta comercial e autorização OAuth ou API do provedor",
+      "Webhook/notificações e autorização de envio",
+      "Configuração segura no servidor",
+    ],
+  ],
+  site: [
+    "Chat do site",
+    "Conectar o site imobiliário à central de atendimento.",
+    [
+      "Widget de chat em um site autorizado",
+      "Endpoint autenticado para registrar leads",
+      "Aviso de privacidade e opção de atendimento humano",
+    ],
+  ],
+};
+channelDetails.ig_comment = [
+  "Instagram comentários",
+  "Receber comentários de publicações e responder pela API oficial quando permitido.",
+  [
+    "Conta profissional autorizada",
+    "Permissões de comentários e webhooks",
+    "Regras de resposta privada e consentimento",
+  ],
+];
+channelDetails.fb_comment = [
+  "Facebook comentários",
+  "Receber comentários de páginas autorizadas.",
+  ["Página profissional", "Permissões e webhooks Meta", "Revisão de respostas públicas e privadas"],
+];
+channelDetails.meta_ads = [
+  "Meta Lead Ads",
+  "Registrar interessados vindos de formulários e campanhas.",
+  ["Conta de anúncios autorizada", "Permissão leads_retrieval", "Webhook e atribuição de origem"],
+];
+channelDetails.calendar = [
+  "Google Agenda",
+  "Consultar horários livres e sincronizar visitas.",
+  [
+    "Autorização OAuth do Google Agenda",
+    "Consulta de disponibilidade free/busy e criação de eventos",
+    "Evitar conflitos, duplicação e envio sem confirmação",
+  ],
+];
+function options(values, value) {
+  return values
+    .map((v) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(v)}</option>`)
+    .join("");
+}
+const field = (label, name, value = "", type = "text", extra = "", full = false) =>
+  `<div class="field ${full ? "full" : ""}"><label for="f-${name}">${esc(label)}</label><input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${extra}></div>`;
+const selectField = (label, name, vs, val, full = false) =>
+  `<div class="field ${full ? "full" : ""}"><label for="f-${name}">${esc(label)}</label><select id="f-${name}" name="${name}">${options(vs, val)}</select></div>`;
+const form = (fields, submit = "Salvar") =>
+  `<form><div class="form-grid">${fields}</div><div class="formactions">${button("Cancelar", "closeModal")}<button class="btn primary" type="submit">${esc(submit)}</button></div></form>`;
+function editSource(id) {
+  let s = sourceById(id) || {
+    name: "",
+    url: "",
+    kind: "Portal imobiliário",
+    region: "",
+    notes: "",
+    enabled: true,
+  };
+  modal(
+    id ? "Editar fonte" : "Adicionar fonte",
+    form(
+      field("Nome da fonte", "name", s.name, "text", "required", true) +
+        field("Link da fonte", "url", s.url, "url", "required", true) +
+        selectField(
+          "Tipo",
+          "kind",
+          [
+            "Portal imobiliário",
+            "Site parceiro",
+            "Instagram profissional",
+            "Imobiliária parceira",
+            "Outra",
+          ],
+          s.kind,
+        ) +
+        field("Região", "region", s.region) +
+        selectField("Status", "enabled", ["Ativa", "Pausada"], s.enabled ? "Ativa" : "Pausada") +
+        field("Observações", "notes", s.notes, "text", "", true),
+    ),
+    (f) => {
+      let url = safeURL(f.url);
+      if (!url || !f.name.trim()) {
+        toast("Informe nome e URL HTTP/HTTPS válidos.");
+        return;
+      }
+      if (state.sources.some((x) => x.id !== id && x.url === url)) {
+        toast("Essa fonte já foi cadastrada.");
+        return;
+      }
+      let row = { ...f, name: f.name.trim(), url, enabled: f.enabled === "Ativa" };
+      if (id) Object.assign(s, row);
+      else state.sources.push({ id: uid(), ...row });
+      save();
+      closeModal();
+      render();
+      toast("Fonte salva. Sincronização ainda pendente.");
+    },
+  );
+}
+function editProperty(id, sourceId = "") {
+  let p = prop(id) || {
+    title: "",
+    type: "Casa",
+    intent: "Comprar",
+    price: 0,
+    city: "",
+    neighborhood: "",
+    beds: 0,
+    baths: 0,
+    area: 0,
+    status: "A confirmar",
+    url: "",
+    sourceId,
+    checkedAt: "",
+    notes: "",
+  };
+  modal(
+    id ? "Editar imóvel" : "Cadastrar imóvel",
+    form(
+      field("Título do imóvel", "title", p.title, "text", "required maxlength=120", true) +
+        `<div class="field full"><label for="f-sourceId">Origem do imóvel</label><select id="f-sourceId" name="sourceId"><option value="">Cadastro próprio / demonstrativo</option>${state.sources.map((s) => `<option value="${esc(s.id)}" ${s.id === p.sourceId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>` +
+        field("Link do anúncio ou publicação", "url", p.url, "url", "", true) +
+        selectField(
+          "Tipo",
+          "type",
+          ["Casa", "Apartamento", "Sobrado", "Terreno", "Comercial", "Kitnet"],
+          p.type,
+        ) +
+        selectField("Modalidade", "intent", ["Comprar", "Locação anual", "Temporada"], p.intent) +
+        field("Preço anunciado (R$)", "price", p.price, "number", "min=0 step=1") +
+        selectField(
+          "Disponibilidade",
+          "status",
+          ["A confirmar", "Disponível", "Reservado", "Indisponível"],
+          p.status,
+        ) +
+        field("Cidade", "city", p.city, "text", "required") +
+        field("Bairro", "neighborhood", p.neighborhood) +
+        field("Quartos", "beds", p.beds, "number", "min=0 max=30") +
+        field("Banheiros", "baths", p.baths, "number", "min=0 max=30") +
+        field("Área (m²)", "area", p.area, "number", "min=0 step=1") +
+        field("Última conferência", "checkedAt", p.checkedAt, "date") +
+        field("Características e observações", "notes", p.notes, "text", "", true),
+    ),
+    (f) => {
+      let url = f.url ? safeURL(f.url) : "";
+      if (f.url && !url) {
+        toast("O link deve ser HTTP ou HTTPS.");
+        return;
+      }
+      if (!f.city.trim()) return toast("Informe uma cidade.");
+      f.city = f.city.trim();
+      if (f.sourceId && !url) {
+        toast("Informe o link específico do anúncio externo.");
+        return;
+      }
+      if (url && state.properties.some((x) => x.id !== id && x.url === url)) {
+        toast("Este anúncio já está vinculado ao catálogo.");
+        return;
+      }
+      let row = {
+        ...f,
+        url,
+        title: f.title.trim(),
+        price: +f.price,
+        beds: +f.beds,
+        baths: +f.baths,
+        area: +f.area,
+        demo: p.demo ?? false,
+      };
+      if (!row.title) {
+        toast("Informe o título.");
+        return;
+      }
+      if (row.sourceId && row.status === "Disponível" && !row.checkedAt) row.status = "A confirmar";
+      if (id) {
+        if (p.price !== row.price)
+          p.priceHistory = [
+            ...(p.priceHistory || []),
+            { old: p.price, new: row.price, at: new Date().toISOString() },
+          ];
+        Object.assign(p, row);
+      } else state.properties.unshift({ id: uid(), priceHistory: [], ...row });
+      save();
+      if (id) {
+        closeModal();
+        render();
+      } else go("properties");
+      toast("Imóvel salvo no catálogo.");
+    },
+  );
+}
+function editLead(id, stage = stages[0]) {
+  let l = lead(id) || {
+    name: "",
+    channel: "whatsapp",
+    intent: "Indefinido",
+    stage,
+    budget: 0,
+    city: "",
+    beds: 0,
+    phone: "",
+    email: "",
+    status: "Morno",
+    consent: "Não registrado",
+  };
+  let m = memory(l);
+  modal(
+    id ? "Ficha do cliente" : "Novo cliente",
+    form(
+      field("Nome", "name", l.name, "text", "required maxlength=100", true) +
+        field("Telefone (opcional)", "phone", l.phone, "tel") +
+        field("E-mail (opcional)", "email", l.email, "email") +
+        `<div class="field"><label for="f-channel">Canal principal</label><select id="f-channel" name="channel">${Object.keys(
+          channels,
+        )
+          .map(
+            (c) => `<option value="${c}" ${c === l.channel ? "selected" : ""}>${channels[c]}</option>`,
+          )
+          .join("")}</select></div>` +
+        selectField("Objetivo", "intent", intents, l.intent) +
+        selectField("Etapa", "stage", stages, l.stage) +
+        field("Orçamento (R$)", "budget", l.budget, "number", "min=0 step=1") +
+        field("Cidade", "city", l.city) +
+        field("Quartos", "beds", l.beds, "number", "min=0 max=30") +
+        selectField(
+          "Tipo de imóvel",
+          "type",
+          ["", "Casa", "Apartamento", "Sobrado", "Terreno", "Comercial", "Kitnet"],
+          m.type,
+        ) +
+        selectField("Finalidade", "purpose", ["", "Moradia", "Investimento", "Férias"], m.purpose) +
+        selectField("Pagamento", "payment", ["", "À vista", "Financiamento", "A definir"], m.payment) +
+        field("Entrada estimada (R$)", "entry", m.entry, "number", "min=0 step=1") +
+        field("Bairro / região", "neighborhood", m.neighborhood) +
+        field("Preferências", "preferences", m.preferences, "text", "", true) +
+        selectField("Interesse", "status", ["Frio", "Morno", "Quente"], l.status) +
+        selectField(
+          "Permissão para follow-up",
+          "consent",
+          ["Não registrado", "Autorizado", "Não deseja"],
+          l.consent || "Não registrado",
+          true,
+        ),
+    ),
+    (f) => {
+      if (!f.name.trim()) {
+        toast("Informe o nome.");
+        return;
+      }
+      let known = {
+        type: f.type,
+        purpose: f.purpose,
+        payment: f.payment,
+        entry: +f.entry,
+        neighborhood: f.neighborhood,
+        preferences: f.preferences,
+      };
+      let row = {
+        name: f.name.trim(),
+        phone: f.phone.trim(),
+        email: f.email.trim(),
+        channel: f.channel,
+        intent: f.intent,
+        stage: f.stage,
+        budget: +f.budget,
+        city: f.city.trim(),
+        beds: +f.beds,
+        status: f.status,
+        consent: f.consent,
+        broker: "Rodrigo Amaral",
+      };
+      if (id) {
+        Object.assign(l, row);
+        Object.assign(memory(l), known);
+        l.channels = [...new Set([...leadChannels(l), f.channel])];
+      } else {
+        l = {
+          id: uid(),
+          updated: Date.now(),
+          ...row,
+          ai: true,
+          messages: [],
+          channels: [f.channel],
+          followups: [],
+          lastInbound: new Date().toISOString(),
+          memory: { ...known, asked: [], presented: [], slots: [], propertyId: "" },
+        };
+        state.leads.unshift(l);
+        selected = l.id;
+      }
+      if (l.consent === "Não deseja") l.ai = false;
+      save();
+      if (id) {
+        closeModal();
+        render();
+      } else {
+        go("leads");
+      }
+      toast("Ficha salva.");
+    },
+  );
+}
+function newIncoming(id = "") {
+  modal(
+    "Simular entrada de cliente",
+    form(
+      `<div class="field full"><label for="f-existing">Vincular a cliente já identificado</label><select id="f-existing" name="existing"><option value="">Novo contato</option>${state.leads
+        .map(
+          (l) =>
+            `<option value="${esc(l.id)}" ${id === l.id ? "selected" : ""}>${esc(l.name)} · ${esc(
+              leadChannels(l)
+                .map((c) => channels[c])
+                .join(", "),
+            )}</option>`,
+        )
+        .join("")}</select></div>` +
+        field("Nome (apenas novo contato)", "name", "", "text", "maxlength=100", true) +
+        `<div class="field full"><label for="f-channel">Canal do contato</label><select id="f-channel" name="channel">${Object.keys(
+          channels,
+        )
+          .map((c) => `<option value="${c}">${channels[c]}</option>`)
+          .join("")}</select></div>` +
+        field("Link do anúncio / publicação (opcional)", "originUrl", "", "url", "", true) +
+        `<div class="field full"><label for="f-message">Mensagem recebida</label><textarea id="f-message" name="message" rows="4" required maxlength="2000" placeholder="Gostaria de uma casa em Campo Grande para investir..."></textarea></div>`,
+      "Simular recebimento",
+    ),
+    (f) => {
+      let l = f.existing ? lead(f.existing) : null;
+      if (!l && !f.name.trim()) {
+        toast("Informe o nome ou escolha um cliente existente.");
+        return;
+      }
+      if (!f.message.trim()) return toast("Escreva a mensagem recebida.");
+      let url = f.originUrl ? safeURL(f.originUrl) : "";
+      if (f.originUrl && !url) {
+        toast("Informe um link válido.");
+        return;
+      }
+      if (!l) {
+        l = {
+          id: uid(),
+          name: f.name.trim(),
+          channel: f.channel,
+          intent: "Indefinido",
+          stage: "Novo contato",
+          budget: 0,
+          city: "",
+          beds: 0,
+          phone: "",
+          email: "",
+          broker: "Rodrigo Amaral",
+          status: "Morno",
+          ai: true,
+          messages: [],
+          channels: [],
+          consent: "Não registrado",
+          followups: [],
+          memory: {
+            type: "",
+            purpose: "",
+            payment: "",
+            entry: 0,
+            neighborhood: "",
+            preferences: "",
+            asked: [],
+            presented: [],
+            slots: [],
+            propertyId: "",
+          },
+        };
+        state.leads.unshift(l);
+      }
+      l.channels = [...new Set([...leadChannels(l), f.channel])];
+      if (url) {
+        memory(l).originUrl = url;
+        let p = state.properties.find((p) => safeURL(p.url) === url);
+        if (p) memory(l).propertyId = p.id;
+      }
+      receive(l, f.message, f.channel, url);
+      openThread(l.id, true);
+      toast("Mensagem simulada registrada no histórico único.");
+    },
+  );
+}
+function followupSettings() {
+  modal(
+    "Cadência de acompanhamento",
+    form(
+      field("Primeiro retorno (dias)", "d1", state.followupDays[0], "number", "required min=1 max=90") +
+        field(
+          "Segundo retorno (dias)",
+          "d2",
+          state.followupDays[1],
+          "number",
+          "required min=1 max=90",
+        ) +
+        field("Último retorno (dias)", "d3", state.followupDays[2], "number", "required min=1 max=120"),
+    ),
+    (f) => {
+      let ds = [+f.d1, +f.d2, +f.d3].sort((a, b) => a - b);
+      if (new Set(ds).size !== 3) {
+        toast("Informe três intervalos diferentes.");
+        return;
+      }
+      state.followupDays = ds;
+      save();
+      closeModal();
+      render();
+      toast("Cadência atualizada.");
+    },
+  );
+}
+function draftFollowup(id) {
+  let l = lead(id);
+  if (!l || l.consent !== "Autorizado") return;
+  let row = followupQueue().find((x) => x.l.id === id);
+  if (!row) return;
+  let m = memory(l),
+    newOnes = selectMatches(l).filter((p) => !m.presented.includes(p.id) && isCurrent(p) && !p.demo);
+  let reduced = selectMatches(l).find(
+    (p) => !p.demo && isCurrent(p) && m.offeredPrices?.[p.id] > p.price && p.price > 0,
+  );
+  let draft = `Oi, ${l.name.split(" ")[0]}! Tudo bem? Aqui é a LIA, assistente do Rodrigo Amaral. ${reduced ? `O preço anunciado do imóvel ${reduced.title}, que você conheceu, baixou para ${money(reduced.price)}. ` : newOnes.length ? `Tem uma opção que combina com a sua busca: ${listingText(newOnes[0])} ` : `Fiquei pensando na sua busca${l.city ? " em " + l.city : ""}. `}Você ainda está procurando ou prefere que eu encerre o acompanhamento?`;
+  modal(
+    "Rascunho de follow-up",
+    `<p class="sub">Revisão humana · ${channels[lastChannel(l)]} · D+${row.day}</p><form><div class="field" style="margin-top:14px"><label for="f-text">Mensagem sugerida</label><textarea id="f-text" name="text" rows="6" required>${esc(draft)}</textarea></div><div class="info-box" style="margin-top:15px">A mensagem será registrada somente como simulação. A API real deverá respeitar a janela do canal, os modelos aprovados e a permissão do cliente.</div><div class="formactions">${button("Cancelar", "closeModal")}<button type="submit" class="btn primary">Registrar simulação</button></div></form>`,
+    (f) => {
+      if (!f.text.trim()) return toast("Escreva uma mensagem.");
+      l.updated = Date.now();
+      l.messages.push({
+        from: "human",
+        text: f.text,
+        time: stamp(),
+        channel: lastChannel(l),
+        simulated: true,
+      });
+      l.followups.push(row.day);
+      save();
+      closeModal();
+      render();
+      toast("Follow-up simulado registrado (não enviado).");
+    },
+  );
+}
+function calendarSettings() {
+  let c = state.calendarSettings;
+  modal(
+    "Disponibilidade para visitas",
+    form(
+      selectField(
+        "Fuso horário",
+        "zone",
+        ["America/Sao_Paulo", "America/Cuiaba", "America/Campo_Grande"],
+        c.zone,
+      ) +
+        field("Duração padrão (min)", "duration", c.duration, "number", "required min=15 max=180") +
+        field(
+          "Horários disponíveis (separe por vírgula)",
+          "hours",
+          c.hours.join(", "),
+          "text",
+          "required",
+          true,
+        ) +
+        selectField(
+          "Atender finais de semana",
+          "weekend",
+          ["Sim", "Não"],
+          c.weekend ? "Sim" : "Não",
+          true,
+        ),
+    ),
+    (f) => {
+      let times = f.hours
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!times.length || times.some((t) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) {
+        toast("Use horários no formato HH:MM.");
+        return;
+      }
+      state.calendarSettings = {
+        zone: f.zone,
+        duration: +f.duration,
+        hours: [...new Set(times)].sort(),
+        weekend: f.weekend === "Sim",
+      };
+      save();
+      closeModal();
+      render();
+      toast("Disponibilidade atualizada.");
+    },
+  );
+}
 
-function safeURL(raw){try{let u=new URL(String(raw).trim());return u.protocol==="https:"||u.protocol==="http:"?u.href:""}catch{return ""}}
-function sourceById(id){return state.sources.find(s=>s.id===id)}
-function sourceLink(raw,label="Abrir anúncio"){let url=safeURL(raw);return url?`<a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:""}
-function leadChannels(l){return l.channels?.length?l.channels:[l.channel]}
-function memory(l){return l.memory||(l.memory={type:"",purpose:"",payment:"",entry:0,neighborhood:"",preferences:"",asked:[],presented:[],slots:[],propertyId:""})}
-function setupState(){const known=[{id:"src-imovon",name:"Imovon",url:"https://www.imovon.com.br/",kind:"Portal imobiliário",region:"A verificar",notes:"Conectar catálogo autorizado (API, feed ou exportação).",enabled:true},{id:"src-info",name:"InfoImóveis",url:"https://www.infoimoveis.com.br/",kind:"Portal imobiliário",region:"Mato Grosso do Sul",notes:"Verificar acesso autorizado ao catálogo e parcerias.",enabled:true},{id:"src-newhous",name:"Newhous",url:"https://newhous.vivaorlaimoveis.workers.dev/",kind:"Site parceiro",region:"Itapoá / SC",notes:"O site exibe imóveis de exemplo. Não importar como estoque confirmado.",enabled:true},{id:"src-instagram",name:"@rodrigoamaral.imoveis",url:"https://www.instagram.com/rodrigoamaral.imoveis/",kind:"Instagram profissional",region:"Perfil do corretor",notes:"Conectar mídia e comentários via API autorizada da Meta; validar preço, status e unidade.",enabled:true}];state.sources??=[];known.forEach(s=>{if(!state.sources.some(x=>x.id===s.id))state.sources.push(s)});state.company="Rodrigo Amaral";state.followupDays??=[3,7,14];state.calendarMode="Google Agenda + interna";state.calendarSettings??={zone:"America/Sao_Paulo",hours:["09:00","10:30","14:00","15:30"],weekend:true,duration:60};state.leads.forEach(l=>{l.broker="Rodrigo Amaral";l.channels??=[l.channel];l.consent??="Não registrado";l.followups??=[];l.lastInbound??=new Date().toISOString();l.memory??={type:"",purpose:"",payment:"",entry:0,neighborhood:"",preferences:"",asked:[],presented:[],slots:[],propertyId:""};l.messages.forEach(m=>m.channel??=l.channel);if(l.id==="l1"){l.memory.type||="Casa";l.memory.preferences||="Próximo à praia";if(!l.memory.presented.length)l.memory.presented=["p1","p2"]}});state.properties.forEach(p=>{p.sourceId??="";p.url??="";p.checkedAt??="";p.notes??="";p.demo??=!!/^p\d+$/.test(p.id);p.priceHistory??=[]});state.appointments.forEach(a=>{a.broker="Rodrigo Amaral";a.duration??=60});save()}
-function sourcePage(){return title("Fontes de imóveis","Consulte anúncios de diferentes locais sem duplicar o estoque.",button("Nova fonte","newSource",true,"plus"))+`<div class="info-box"><b>4 fontes cadastradas inicialmente.</b> Os links já estão disponíveis. Sincronização de catálogo e validação automática ainda pendentes; nunca trate um anúncio externo ou de exemplo como imóvel confirmado.</div><div class="integration-grid">${state.sources.map(s=>`<article class="card integration"><div class="header">${channelIcon(s.kind==="Instagram profissional"?"instagram":"site")}<div><h3>${esc(s.name)}</h3><small class="muted">${esc(s.kind)} · ${esc(s.region||"Região não informada")}</small></div><span class="badge ${s.enabled?"blue":"gray"}">${s.enabled?"Link ativo":"Pausada"}</span></div><p>${esc(s.notes||"Fonte cadastrada para consulta manual.")}</p><div class="source-url">${esc(s.url)}</div><p><b>${state.properties.filter(p=>p.sourceId===s.id).length}</b> imóveis vinculados · sincronização pendente</p><div class="propactions">${sourceLink(s.url,"Abrir fonte")}${button("Vincular imóvel","linkProperty:"+s.id,true,"plus")}${button("Editar","editSource:"+s.id)}</div></article>`).join("")}</div><div class="card panel" style="margin-top:18px"><h2>Como o catálogo será consolidado</h2><div class="settings-row"><div><h3>Conectores autorizados</h3><p>API, XML, CSV ou exportação do parceiro. Publicações próprias do Instagram poderão ser vinculadas pela URL e mídia autorizada.</p></div><span class="badge gray">Pendente</span></div><div class="settings-row"><div><h3>Validação de anúncios</h3><p>A mesma URL é identificada antes de cadastrar; preço, modalidade, disponibilidade e última conferência ficam registrados.</p></div><span class="badge green">Cadastro manual</span></div></div>`}
-function editSource(id){let s=sourceById(id)||{name:"",url:"",kind:"Portal imobiliário",region:"",notes:"",enabled:true};modal(id?"Editar fonte":"Adicionar fonte",form(field("Nome da fonte","name",s.name,"text","required",true)+field("Link da fonte","url",s.url,"url","required",true)+selectField("Tipo","kind",["Portal imobiliário","Site parceiro","Instagram profissional","Imobiliária parceira","Outra"],s.kind)+field("Região","region",s.region)+selectField("Status","enabled",["Ativa","Pausada"],s.enabled?"Ativa":"Pausada")+field("Observações","notes",s.notes,"text","",true)),f=>{let url=safeURL(f.url);if(!url||!f.name.trim()){toast("Informe nome e URL HTTP/HTTPS válidos.");return}if(state.sources.some(x=>x.id!==id&&x.url===url)){toast("Essa fonte já foi cadastrada.");return}let row={...f,name:f.name.trim(),url,enabled:f.enabled==="Ativa"};if(id)Object.assign(s,row);else state.sources.push({id:uid(),...row});save();closeModal();render();toast("Fonte salva. Sincronização ainda pendente.")})}
-function editProperty(id,sourceId=""){let p=prop(id)||{title:"",type:"Casa",intent:"Comprar",price:0,city:"",neighborhood:"",beds:0,baths:0,area:0,status:"A confirmar",url:"",sourceId,checkedAt:"",notes:""};modal(id?"Editar imóvel":"Vincular imóvel ao catálogo",form(field("Título do imóvel","title",p.title,"text","required maxlength=120",true)+`<div class="field full"><label for="f-sourceId">Origem do imóvel</label><select id="f-sourceId" name="sourceId"><option value="">Cadastro próprio / demonstrativo</option>${state.sources.map(s=>`<option value="${esc(s.id)}" ${s.id===p.sourceId?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div>`+field("Link do anúncio ou publicação","url",p.url,"url","",true)+selectField("Tipo","type",["Casa","Apartamento","Sobrado","Terreno","Comercial","Kitnet"],p.type)+selectField("Modalidade","intent",["Comprar","Locação anual","Temporada"],p.intent)+field("Preço anunciado (R$)","price",p.price,"number","min=0 step=1")+selectField("Disponibilidade","status",["A confirmar","Disponível","Reservado","Indisponível"],p.status)+field("Cidade","city",p.city,"text","required")+field("Bairro","neighborhood",p.neighborhood)+field("Quartos","beds",p.beds,"number","min=0 max=30")+field("Banheiros","baths",p.baths,"number","min=0 max=30")+field("Área (m²)","area",p.area,"number","min=0 step=1")+field("Última conferência","checkedAt",p.checkedAt,"date")+field("Características e observações","notes",p.notes,"text","",true)),f=>{let url=f.url?safeURL(f.url):"";if(f.url&&!url){toast("O link deve ser HTTP ou HTTPS.");return}if(f.sourceId&&!url){toast("Informe o link específico do anúncio externo.");return}if(url&&state.properties.some(x=>x.id!==id&&x.url===url)){toast("Este anúncio já está vinculado ao catálogo.");return}let row={...f,url,title:f.title.trim(),price:+f.price,beds:+f.beds,baths:+f.baths,area:+f.area,demo:p.demo??false};if(!row.title){toast("Informe o título.");return}if(row.sourceId&&row.status==="Disponível"&&!row.checkedAt)row.status="A confirmar";if(id){if(p.price!==row.price)p.priceHistory=[...(p.priceHistory||[]),{old:p.price,new:row.price,at:new Date().toISOString()}];Object.assign(p,row)}else state.properties.unshift({id:uid(),priceHistory:[],...row});save();closeModal();render();toast("Imóvel vinculado ao catálogo.")})}
-function isCurrent(p){if(!p.sourceId)return p.status==="Disponível";if(!p.checkedAt||p.status!=="Disponível")return false;let age=(new Date(today()+"T12:00:00")-new Date(p.checkedAt+"T12:00:00"))/86400000;return age>=0&&age<=7&&sourceById(p.sourceId)?.enabled}
-function properties(){let list=state.properties.filter(p=>(propFilter==="all"||p.intent===propFilter)&&(!searchProp||norm(`${p.title} ${p.city} ${p.neighborhood} ${sourceById(p.sourceId)?.name||""}`).includes(norm(searchProp))));return title("Catálogo de imóveis","Estoque próprio e referências externas em um lugar.",`<div class="toolbar" style="margin:0">${button("Fontes","go:sources")}${button("Vincular imóvel","newProperty",true,"plus")}</div>`)+`<div class="toolbar"><input id="propSearch" class="search" placeholder="Buscar imóvel, região ou fonte" value="${esc(searchProp)}"><select id="propFilter"><option value="all">Todas as modalidades</option>${options(["Comprar","Locação anual","Temporada"],propFilter)}</select></div><div class="properties">${list.map(p=>`<article class="card prop"><div class="prop-visual">${icon("home")}<span class="badge ${isCurrent(p)?"green":p.status==="Reservado"?"hot":"gray"}">${esc(isCurrent(p)?"Disponível":p.status==="Disponível"?"A confirmar":p.status)}</span>${p.demo?'<span class="tag-example">Exemplo</span>':""}</div><div class="propbody"><small class="muted">${esc(p.type)} · ${esc(p.intent==="Comprar"?"Venda":p.intent)}</small><h2 style="margin:7px 0">${esc(p.title)}</h2><p class="sub">${icon("pin")} ${esc(p.neighborhood)}, ${esc(p.city)}</p><div class="propprice">${p.price?money(p.price):"Sob consulta"}${p.intent==="Locação anual"?'<small class="sub">/mês</small>':p.intent==="Temporada"?'<small class="sub">/diária</small>':""}</div><div class="propmisc"><span>${p.beds} quartos</span><span>${p.baths} banheiros</span><span>${p.area} m²</span></div><div class="source-url">${esc(sourceById(p.sourceId)?.name||"Cadastro próprio")} ${p.checkedAt?`· conferido ${esc(p.checkedAt.split("-").reverse().join("/"))}`:""}</div><div class="propactions">${button("Editar","editProperty:"+p.id,false,"edit")}${sourceLink(p.url,"Ver anúncio")}</div></div></article>`).join("")||'<div class="card empty">Nenhum imóvel encontrado.</div>'}</div>`}
-function editLead(id){let l=lead(id)||{name:"",channel:"whatsapp",intent:"Indefinido",stage:"Novo contato",budget:0,city:"",beds:0,phone:"",email:"",status:"Morno",consent:"Não registrado"};let m=memory(l);modal(id?"Ficha do cliente":"Novo cliente",form(field("Nome","name",l.name,"text","required maxlength=100",true)+field("Telefone (opcional)","phone",l.phone,"tel")+field("E-mail (opcional)","email",l.email,"email")+`<div class="field"><label for="f-channel">Canal principal</label><select id="f-channel" name="channel">${Object.keys(channels).map(c=>`<option value="${c}" ${c===l.channel?"selected":""}>${channels[c]}</option>`).join("")}</select></div>`+selectField("Objetivo","intent",intents,l.intent)+selectField("Etapa","stage",stages,l.stage)+field("Orçamento (R$)","budget",l.budget,"number","min=0 step=1")+field("Cidade","city",l.city)+field("Quartos","beds",l.beds,"number","min=0 max=30")+selectField("Tipo de imóvel","type",["","Casa","Apartamento","Sobrado","Terreno","Comercial","Kitnet"],m.type)+selectField("Finalidade","purpose",["","Moradia","Investimento","Férias"],m.purpose)+selectField("Pagamento","payment",["","À vista","Financiamento","A definir"],m.payment)+field("Entrada estimada (R$)","entry",m.entry,"number","min=0 step=1")+field("Bairro / região","neighborhood",m.neighborhood)+field("Preferências","preferences",m.preferences,"text","",true)+selectField("Interesse","status",["Frio","Morno","Quente"],l.status)+selectField("Permissão para follow-up","consent",["Não registrado","Autorizado","Não deseja"],l.consent||"Não registrado",true)),f=>{if(!f.name.trim()){toast("Informe o nome.");return}let known={type:f.type,purpose:f.purpose,payment:f.payment,entry:+f.entry,neighborhood:f.neighborhood,preferences:f.preferences};let row={name:f.name.trim(),phone:f.phone,email:f.email,channel:f.channel,intent:f.intent,stage:f.stage,budget:+f.budget,city:f.city,beds:+f.beds,status:f.status,consent:f.consent,broker:"Rodrigo Amaral"};if(id){Object.assign(l,row);Object.assign(memory(l),known);l.channels=[...new Set([...leadChannels(l),f.channel])]}else{l={id:uid(),...row,ai:true,messages:[],channels:[f.channel],followups:[],lastInbound:new Date().toISOString(),memory:{...known,asked:[],presented:[],slots:[],propertyId:""}};state.leads.unshift(l);selected=l.id}save();closeModal();render();toast("Ficha salva.")})}
-function newIncoming(){modal("Simular entrada de cliente",form(`<div class="field full"><label for="f-existing">Vincular a cliente já identificado</label><select id="f-existing" name="existing"><option value="">Novo contato</option>${state.leads.map(l=>`<option value="${esc(l.id)}">${esc(l.name)} · ${esc(leadChannels(l).map(c=>channels[c]).join(", "))}</option>`).join("")}</select></div>`+field("Nome (apenas novo contato)","name","","text","maxlength=100",true)+`<div class="field full"><label for="f-channel">Canal do contato</label><select id="f-channel" name="channel">${Object.keys(channels).map(c=>`<option value="${c}">${channels[c]}</option>`).join("")}</select></div>`+field("Link do anúncio / publicação (opcional)","originUrl","","url","",true)+`<div class="field full"><label for="f-message">Mensagem recebida</label><textarea id="f-message" name="message" rows="4" required maxlength="2000" placeholder="Gostaria de uma casa em Campo Grande para investir..."></textarea></div>`,"Simular recebimento"),f=>{let l=f.existing?lead(f.existing):null;if(!l&&!f.name.trim()){toast("Informe o nome ou escolha um cliente existente.");return}if(!f.message.trim())return;let url=f.originUrl?safeURL(f.originUrl):"";if(f.originUrl&&!url){toast("Informe um link válido.");return}if(!l){l={id:uid(),name:f.name.trim(),channel:f.channel,intent:"Indefinido",stage:"Novo contato",budget:0,city:"",beds:0,phone:"",email:"",broker:"Rodrigo Amaral",status:"Morno",ai:true,messages:[],channels:[],consent:"Não registrado",followups:[],memory:{type:"",purpose:"",payment:"",entry:0,neighborhood:"",preferences:"",asked:[],presented:[],slots:[],propertyId:""}};state.leads.unshift(l)}l.channels=[...new Set([...leadChannels(l),f.channel])];if(url){memory(l).originUrl=url;let p=state.properties.find(p=>safeURL(p.url)===url);if(p)memory(l).propertyId=p.id}selected=l.id;simulate=true;page="inbox";filter="all";mobileChat=true;receive(l,f.message,f.channel);closeModal();render();toast("Mensagem simulada registrada no histórico único.")})}
-function displayDate(v){return new Date(v+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"})}
-function datePlus(date,days){let d=new Date(date+"T12:00:00");d.setDate(d.getDate()+days);return d.toLocaleDateString("sv-SE")}
-function nowDate(){return new Intl.DateTimeFormat("sv-SE",{timeZone:state.calendarSettings.zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())}
-function timeToMin(h){let [a,b]=h.split(":").map(Number);return a*60+b}
-function slotFree(date,time,duration=state.calendarSettings.duration){return !state.appointments.some(a=>a.date===date&&a.status!=="Cancelada"&&timeToMin(a.time)<timeToMin(time)+duration&&timeToMin(time)<timeToMin(a.time)+(a.duration||60))}
-function findSlots(){let result=[];for(let n=1;n<=14&&result.length<3;n++){let date=datePlus(nowDate(),n),wd=new Date(date+"T12:00:00").getDay();if(!state.calendarSettings.weekend&&(wd===0||wd===6))continue;for(let time of state.calendarSettings.hours){if(slotFree(date,time)){result.push({date,time});if(result.length===3)break}}}return result}
-function bookSlot(l,slot){let m=memory(l);if(!slotFree(slot.date,slot.time))return false;state.appointments.push({id:uid(),leadId:l.id,propertyId:m.propertyId||"",date:slot.date,time:slot.time,broker:"Rodrigo Amaral",duration:state.calendarSettings.duration,status:"A confirmar",origin:"Atendimento simulado"});l.stage="Visita agendada";l.status="Quente";m.slots=[];return true}
-function slotText(slots){return slots.map((s,i)=>`${i+1}) ${displayDate(s.date)}, às ${s.time}`).join("\n")}
-function moneyExtract(raw){let t=norm(raw);let m=t.match(/(?:r\$\s*|ate\s+|orcamento\s+(?:de\s+)?|por\s+|valor\s+(?:de\s+)?)(\d+(?:[.,]\d+)*)\s*(milhao|milhoes|mil|k)?/);if(!m)m=t.match(/(\d+(?:[.,]\d+)*)\s*(milhao|milhoes|mil|k)\b/);if(!m)return null;let n=m[1];if(m[2])return Number(n.replace(",","."))*(m[2]==="mil"||m[2]==="k"?1000:1000000);return Number(n.replace(/\./g,"").replace(",","."))}
-function selectMatches(l){let m=memory(l);return state.properties.filter(p=>p.status!=="Reservado"&&p.status!=="Indisponível"&&(!p.sourceId||sourceById(p.sourceId)?.enabled)&&p.intent===l.intent&&(!l.budget||!p.price||p.price<=l.budget)&&(!l.beds||p.beds>=l.beds)&&(!l.city||norm(p.city)===norm(l.city))&&(!m.type||p.type===m.type||(m.type==="Casa"&&p.type==="Sobrado"))&&(!m.neighborhood||norm(p.neighborhood).includes(norm(m.neighborhood))))}
-function listingText(p){return `${p.title} — ${p.price?money(p.price):"valor sob consulta"}${p.intent==="Temporada"?"/diária":p.intent==="Locação anual"?"/mês":""}, ${p.beds} quartos, ${p.neighborhood}, ${p.city}.${p.demo?" (exemplo)":p.sourceId&&!isCurrent(p)?" (preço/disponibilidade a confirmar)":""}${p.url?" "+p.url:""}`}
-function chooseQuestion(l,excluded=[]){let m=memory(l),list=[["intent",l.intent==="Indefinido","Você está pensando em comprar, alugar ou anunciar um imóvel?"],["city",!l.city,"Em qual cidade você gostaria de encontrar o imóvel?"],["budget",!l.budget,"Qual faixa de valor faz sentido para você?"],["purpose",l.intent==="Comprar"&&!m.purpose,"A ideia é morar ou investir?"],["type",!m.type&&["Comprar","Locação anual","Temporada"].includes(l.intent),"Você prefere casa, apartamento ou outro tipo de imóvel?"],["beds",!l.beds&&m.type!=="Terreno","Quantos quartos atenderiam à sua necessidade?"],["payment",l.intent==="Comprar"&&!m.payment,"Pensa em financiar ou pagar à vista?"]];let q=list.find(([id,empty])=>empty&&!m.asked.includes(id)&&!excluded.includes(id));if(q){m.asked.push(q[0]);return q[2]}return ""}
-function receive(l,raw,ch){let text=String(raw).trim();if(!text)return;ch=ch||leadChannels(l).at(-1)||l.channel;l.messages.push({from:"client",text,time:stamp(),channel:ch});l.lastInbound=new Date().toISOString();l.followups=[];l.channels=[...new Set([...leadChannels(l),ch])];let t=norm(text),m=memory(l),first=l.messages.filter(x=>x.from==="client").length===1;let previously={city:l.city,budget:l.budget,beds:l.beds,type:m.type,purpose:m.purpose,payment:m.payment,intent:l.intent};let reply="",p;
-if(/\b(nao quero receber|nao quero mais contato|nao me procure|pare de enviar|nao me envie|remover meu contato|cancelar mensagens|nao tenho interesse|nao estou interessado|nao estou interessada)\b/.test(t)){l.consent="Não deseja";l.ai=false;reply="Tudo certo, vou interromper o acompanhamento. Obrigada por avisar!";l.messages.push({from:"lia",text:reply,time:stamp(),channel:ch});save();return}
-if(state.autoQualify){if(/\b(vender|anunciar|captar)\b/.test(t))l.intent="Vender";else if(/\b(temporada|diaria|ferias|hospedagem)\b/.test(t))l.intent="Temporada";else if(/\b(administrar|administracao)\b/.test(t))l.intent="Administração";else if(/\b(alugar|aluguel|locacao)\b/.test(t)&&!/\bsair do aluguel\b/.test(t)&&l.intent!=="Temporada")l.intent="Locação anual";else if(/\b(comprar|compra|aquisicao|sair do aluguel|investir|investimento)\b/.test(t))l.intent="Comprar";let mt=t.match(/(\d{1,2}|um|uma|dois|duas|tres|quatro|cinco)\s*(?:quartos|quarto|dormitorios|dormitorio)/);if(mt)l.beds=Number(mt[1])||({um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5}[mt[1]])||0;let b=moneyExtract(t);if(b&&b>0){if(/\bentrada\b/.test(t)&&!/\bate\b/.test(t)){m.entry=b}else if(!/\b(qual|quanto|custa|preco)\b/.test(t)||/\bate\b/.test(t))l.budget=b}let cityNames=[...new Set(["Campo Grande","Itapoá","São Gabriel do Oeste","Dourados","Joinville","Garuva","Ponta Porã","Bonito","Três Lagoas",...state.properties.map(x=>x.city)])];let c=cityNames.find(x=>x&&t.includes(norm(x)));if(c)l.city=c;if(/\bterreno\b/.test(t))m.type="Terreno";else if(/\bapartamento\b|\bape\b/.test(t))m.type="Apartamento";else if(/\bsobrado\b/.test(t))m.type="Sobrado";else if(/\bcasa\b/.test(t))m.type="Casa";if(/\b(morar|moradia|sair do aluguel)\b/.test(t))m.purpose="Moradia";else if(/\b(investir|investimento|renda)\b/.test(t))m.purpose="Investimento";else if(/\bferias\b/.test(t))m.purpose="Férias";if(/\b(financiar|financiamento|financiado)\b/.test(t))m.payment="Financiamento";else if(/\b(a vista|avista)\b/.test(t))m.payment="À vista";let neighborhood=state.properties.find(x=>x.neighborhood&&t.includes(norm(x.neighborhood)));if(neighborhood)m.neighborhood=neighborhood.neighborhood;if(/\b(perto da praia|proximo a praia|vista mar|perto do mar)\b/.test(t)){m.preferences=[...new Set([m.preferences,"Próximo à praia"].filter(Boolean))].join("; ")}if(/\b(piscina|garagem|pet|pets|escola|quintal)\b/.test(t)){let tags=(t.match(/\b(piscina|garagem|pet|pets|escola|quintal)\b/g)||[]);m.preferences=[...new Set([m.preferences,...tags].filter(Boolean))].join("; ")}if(l.intent!=="Indefinido"&&l.stage==="Novo contato")l.stage="Qualificado";if(l.budget&&(l.beds||m.type==="Terreno"))l.status="Quente"}
-let url=(text.match(/https?:\/\/[^\s]+/i)||[])[0];if(url){let valid=safeURL(url.replace(/[.,;]+$/,""));if(valid){m.originUrl=valid;p=state.properties.find(x=>safeURL(x.url)===valid);if(p)m.propertyId=p.id}}
-if(!p&&!url)p=state.properties.find(x=>norm(x.title)&&t.includes(norm(x.title)))||prop(m.propertyId);
-if(p)m.propertyId=p.id;
-if(!state.aiEnabled||!l.ai){save();return}
-if(/\b(rodrigo|corretor|atendente|humano|falar com|negociar|contraproposta|desconto|documentacao|aprovar financiamento)\b/.test(t)&&/\b(falar|conversar|negociar|contraproposta|desconto|documentacao|aprovar|atendente|humano)\b/.test(t)){reply="Vou deixar o Rodrigo a par do que conversamos, sem você precisar repetir nada. Ele assume daqui para confirmar os detalhes.";l.ai=false;l.status="Quente"}
-else if(m.slots.length&&/^(?:opcao\s*)?[123](?:\b|$)/.test(t)){let n=Number((t.match(/[123]/)||[])[0]),slot=m.slots[n-1];if(slot&&bookSlot(l,slot))reply=`Registrei o horário de ${displayDate(slot.date)}, às ${slot.time}, na agenda interna. O Rodrigo ainda precisa confirmar o imóvel e o compromisso. Você não precisa repetir seus dados.`;else{m.slots=findSlots();reply="Esse horário já foi ocupado. Posso oferecer estas alternativas:\n"+slotText(m.slots)}}
-else if(/\b(visita|visitar|agendar|conhecer pessoalmente|ver pessoalmente)\b/.test(t)){m.slots=findSlots();reply=m.slots.length?`Claro! Separei estes horários na agenda interna (horário ${state.calendarSettings.zone==="America/Cuiaba"?"de MS":"de Brasília / SC"}):\n\n${slotText(m.slots)}\n\nQual deles funciona melhor para você? Responda 1, 2 ou 3. O Rodrigo confirmará a visita.`:"Vou pedir ao Rodrigo para verificar novos horários. Não encontrei vagas na agenda interna.";if(!m.slots.length)l.ai=false;l.status="Quente"}
-else if(p&&/\b(quanto|preco|valor|custa|disponivel|quartos|banheiros|metragem|area|detalhes|informacoes)\b/.test(t)){reply=listingText(p)+(p.area?` Área cadastrada: ${p.area} m².`:"")+(p.notes?` ${p.notes}.`:"")+" Posso confirmar com o Rodrigo o que não estiver no anúncio."}
-else if(url&&!p){reply="Recebi o link do anúncio. Ainda não tenho dados desse imóvel no catálogo verificado. Vou repassar ao Rodrigo para conferir o preço e a disponibilidade sem te passar informações incorretas.";l.ai=false;l.status="Quente"}
-else if(l.intent==="Vender"||l.intent==="Administração"){let q=chooseQuestion(l,["intent","purpose","payment","beds"]);reply=(first?`Olá, ${l.name.split(" ")[0]}! Sou a LIA, assistente virtual do Rodrigo Amaral. `:"")+"Posso facilitar a captação do seu imóvel. "+(q||"Vou encaminhar os dados que você já informou para o Rodrigo avaliar.");if(!q)l.ai=false}
-else if(state.autoMatch&&l.intent!=="Indefinido"&&l.city&&(l.budget||l.beds||m.type)){let matches=selectMatches(l),changed=Object.keys(previously).some(k=>previously[k]!==({city:l.city,budget:l.budget,beds:l.beds,type:m.type,purpose:m.purpose,payment:m.payment,intent:l.intent})[k]);let newMatches=matches.filter(x=>!m.presented.includes(x.id));if(newMatches.length&&(changed||!m.presented.length)){let chosen=newMatches.slice(0,3);m.presented.push(...chosen.map(x=>x.id));m.offeredPrices??={};chosen.forEach(p=>m.offeredPrices[p.id]=p.price);if(chosen.length===1)m.propertyId=chosen[0].id;reply=`${first?`Olá, ${l.name.split(" ")[0]}! Sou a LIA, assistente virtual do Rodrigo Amaral. `:""}Encontrei ${chosen.length===1?"uma opção":`${chosen.length} opções`} no catálogo:\n\n${chosen.map(listingText).join("\n\n")}\n\n${chooseQuestion(l)||"Alguma dessas opções chamou sua atenção?"}`;if(["Novo contato","Qualificado"].includes(l.stage))l.stage="Imóveis apresentados"}else if(!matches.length&&changed){reply="Com os critérios que você informou, ainda não encontrei uma opção compatível no catálogo registrado. Posso deixar seu perfil de busca salvo e o Rodrigo verifica novas oportunidades."}else{let q=chooseQuestion(l);reply=q?`Entendi! ${q}`:"Anotei suas preferências. Quer conhecer melhor uma das opções ou prefere que o Rodrigo acompanhe novas oportunidades?"}}
-else{let q=chooseQuestion(l);reply=(first?`Olá, ${l.name.split(" ")[0]}! Sou a LIA, assistente virtual do Rodrigo Amaral. `:"Entendi! ")+(q||"Registrei seu interesse. Vou deixar o Rodrigo acompanhar o próximo passo.");if(!q)l.ai=false}
-if(reply)l.messages.push({from:"lia",text:reply,time:stamp(),channel:ch});save()}
-function followupQueue(){let rows=[];state.leads.forEach(l=>{if(["Fechado","Perdido"].includes(l.stage)||l.consent==="Não deseja")return;let base=new Date(l.lastInbound||Date.now()).toISOString().slice(0,10);for(let day of state.followupDays){if(!l.followups.includes(day)){rows.push({l,day,date:datePlus(base,day)});break}}});return rows.sort((a,b)=>a.date.localeCompare(b.date))}
-function followups(){let queue=followupQueue();return title("Acompanhamento","Retome conversas com contexto, sem insistência.",button("Configurar sequência","followupSettings",true,"settings"))+`<div class="info-box">Sequência após ${state.followupDays.join(", ")} dias sem retorno. Rascunhos locais — não há disparo automático real. Sem autorização de contato, não gere envio; ao receber recusa, interrompa o acompanhamento.</div><section class="card sectiontable"><div class="sectionhead"><h2>Próximos follow-ups</h2><span class="badge blue">${queue.length} clientes</span></div><div class="tablewrap"><table><thead><tr><th>CLIENTE</th><th>CANAL</th><th>DATA</th><th>PERMISSÃO</th><th>PRÓXIMO PASSO</th></tr></thead><tbody>${queue.map(({l,day,date})=>`<tr><td>${contact(l)}</td><td>${esc(channels[leadChannels(l).at(-1)])}</td><td>${esc(displayDate(date))} · D+${day}</td><td><span class="badge ${l.consent==="Autorizado"?"green":"hot"}">${esc(l.consent)}</span></td><td>${l.consent==="Autorizado"?button("Ver rascunho","draftFollowup:"+l.id):button("Revisar permissão","editLead:"+l.id)}</td></tr>`).join("")||'<tr><td colspan="5" class="empty">Nenhum acompanhamento pendente.</td></tr>'}</tbody></table></div></section>`}
-function followupSettings(){modal("Cadência de acompanhamento",form(field("Primeiro retorno (dias)","d1",state.followupDays[0],"number","required min=1 max=90")+field("Segundo retorno (dias)","d2",state.followupDays[1],"number","required min=1 max=90")+field("Último retorno (dias)","d3",state.followupDays[2],"number","required min=1 max=120")),f=>{let ds=[+f.d1,+f.d2,+f.d3].sort((a,b)=>a-b);if(new Set(ds).size!==3){toast("Informe três intervalos diferentes.");return}state.followupDays=ds;save();closeModal();render();toast("Cadência atualizada.")})}
-function draftFollowup(id){let l=lead(id);if(!l||l.consent!=="Autorizado")return;let row=followupQueue().find(x=>x.l.id===id);if(!row)return;let m=memory(l),newOnes=selectMatches(l).filter(p=>!m.presented.includes(p.id)&&isCurrent(p)&&!p.demo);let reduced=selectMatches(l).find(p=>!p.demo&&isCurrent(p)&&m.offeredPrices?.[p.id]>p.price&&p.price>0);let draft=`Oi, ${l.name.split(" ")[0]}! Tudo bem? Aqui é a LIA, assistente do Rodrigo Amaral. ${reduced?`O preço anunciado do imóvel ${reduced.title}, que você conheceu, baixou para ${money(reduced.price)}. `:newOnes.length?`Tem uma opção que combina com a sua busca: ${listingText(newOnes[0])} `:`Fiquei pensando na sua busca${l.city?" em "+l.city:""}. `}Você ainda está procurando ou prefere que eu encerre o acompanhamento?`;modal("Rascunho de follow-up",`<p class="sub">Revisão humana · ${channels[leadChannels(l).at(-1)]} · D+${row.day}</p><form><div class="field" style="margin-top:14px"><label for="f-text">Mensagem sugerida</label><textarea id="f-text" name="text" rows="6" required>${esc(draft)}</textarea></div><div class="info-box" style="margin-top:15px">A mensagem será registrada somente como simulação. A API real deverá respeitar a janela do canal, os modelos aprovados e a permissão do cliente.</div><div class="formactions">${button("Cancelar","closeModal")}<button type="submit" class="btn primary">Registrar simulação</button></div></form>`,f=>{l.messages.push({from:"human",text:f.text,time:stamp(),channel:leadChannels(l).at(-1),simulated:true});l.followups.push(row.day);save();closeModal();render();toast("Follow-up simulado registrado (não enviado).")})}
-function googleLink(a){let d=a.date.replaceAll("-",""),start=a.time.replace(":","")+"00",endMin=timeToMin(a.time)+(a.duration||60),endDate=endMin>=1440?datePlus(a.date,1).replaceAll("-",""):d,end=String(Math.floor(endMin%1440/60)).padStart(2,"0")+String(endMin%60).padStart(2,"0")+"00";let params=new URLSearchParams({action:"TEMPLATE",text:"Visita imobiliária — "+(prop(a.propertyId)?.title||"Imóvel a confirmar"),dates:d+"T"+start+"/"+endDate+"T"+end,ctz:state.calendarSettings.zone,details:"Compromisso demonstrativo do CRM Rodrigo Amaral. Revise e confirme os dados antes de salvar."});return "https://calendar.google.com/calendar/render?"+params.toString()}
-function calendar(){return title("Agenda","Agenda interna + Google Agenda (sincronização pendente).",`<div class="toolbar" style="margin:0">${button("Disponibilidade","calendarSettings")}${button("Agendar visita","newAppointment",true,"plus")}</div>`)+`<div class="info-box">Os horários sugeridos pela LIA consultam apenas os compromissos internos. A sincronização automática com o Google Agenda ainda depende da autorização e de um backend. Use “Abrir no Google” para revisar e salvar manualmente.</div><div class="calendar">${[...state.appointments].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(a=>{let d=new Date(a.date+"T12:00:00");return `<div class="card appointment"><div class="dateblock"><strong>${d.getDate()}</strong>${d.toLocaleDateString("pt-BR",{month:"short"}).toUpperCase()}</div><div class="info"><h3>${esc(lead(a.leadId)?.name||"Cliente não localizado")}</h3><p class="sub">${esc(prop(a.propertyId)?.title||"Imóvel a definir")}</p><small>${a.time} · ${a.duration||60} min · Rodrigo Amaral</small></div><span class="badge ${a.status==="Cancelada"?"red":a.status==="A confirmar"?"hot":a.status==="Realizada"?"blue":"green"}">${esc(a.status)}</span><select data-appointment="${a.id}" aria-label="Status da visita">${options(["A confirmar","Confirmada","Realizada","Cancelada"],a.status)}</select>${a.status!=="Cancelada"?sourceLink(googleLink(a),"Abrir no Google"):""}</div>`}).join("")||'<div class="card empty">Ainda não há visitas agendadas.</div>'}</div>`}
-function calendarSettings(){let c=state.calendarSettings;modal("Disponibilidade para visitas",form(selectField("Fuso horário","zone",["America/Sao_Paulo","America/Cuiaba"],c.zone)+field("Duração padrão (min)","duration",c.duration,"number","required min=15 max=180")+field("Horários disponíveis (separe por vírgula)","hours",c.hours.join(", "),"text","required",true)+selectField("Atender finais de semana","weekend",["Sim","Não"],c.weekend?"Sim":"Não",true)),f=>{let times=f.hours.split(",").map(s=>s.trim()).filter(Boolean);if(!times.length||times.some(t=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))){toast("Use horários no formato HH:MM.");return}state.calendarSettings={zone:f.zone,duration:+f.duration,hours:[...new Set(times)].sort(),weekend:f.weekend==="Sim"};save();closeModal();render();toast("Disponibilidade atualizada.")})}
-function newAppointment(leadId){if(!state.leads.length){toast("Cadastre um cliente primeiro.");return}modal("Agendar visita",form(`<div class="field full"><label for="f-leadId">Cliente</label><select id="f-leadId" name="leadId">${state.leads.map(l=>`<option value="${esc(l.id)}" ${l.id===leadId?"selected":""}>${esc(l.name)}</option>`).join("")}</select></div><div class="field full"><label for="f-propertyId">Imóvel</label><select id="f-propertyId" name="propertyId"><option value="">A confirmar</option>${state.properties.map(p=>`<option value="${esc(p.id)}">${esc(p.title)}</option>`).join("")}</select></div>`+field("Data","date",nowDate(),"date","required")+field("Horário","time","10:00","time","required")+field("Duração (min)","duration",state.calendarSettings.duration,"number","required min=15 max=180")+selectField("Status","status",["A confirmar","Confirmada"],"A confirmar")),f=>{if(!slotFree(f.date,f.time,+f.duration)){toast("Já há um compromisso nesse intervalo.");return}state.appointments.push({...f,id:uid(),duration:+f.duration,broker:"Rodrigo Amaral"});let l=lead(f.leadId);l.stage="Visita agendada";save();closeModal();render();toast("Visita registrada na agenda interna.")})}
-function detailsContent(l){let m=memory(l),rows=[["Objetivo",l.intent],["Finalidade",m.purpose],["Orçamento",l.budget?money(l.budget):""],["Cidade",l.city],["Tipo",m.type],["Quartos",l.beds||""],["Pagamento",m.payment],["Entrada",m.entry?money(m.entry):""],["Bairro",m.neighborhood],["Preferências",m.preferences],["Acompanhamento",l.consent]];return `<h3>Memória do cliente</h3><div class="detailgrid">${rows.map(([k,v])=>`<div><small>${esc(k)}</small><b>${esc(v||"Ainda não informado")}</b></div>`).join("")}<div><small>Canais identificados</small><b>${esc(leadChannels(l).map(c=>channels[c]).join(", "))}</b></div><div><small>Etapa</small><select data-stage="${esc(l.id)}">${options(stages,l.stage)}</select></div></div>${sourceLink(m.originUrl,"Abrir anúncio de origem")}${button("Editar ficha","editLead:"+l.id,false,"edit")}${button("Agendar visita","newAppointment:"+l.id,false,"calendar")}`}
-function inbox(){let list=state.leads.filter(l=>(filter==="all"||leadChannels(l).includes(filter))&&(!query||norm(l.name).includes(norm(query)))),current=lead(selected)||list[0];if(!current)return title("Caixa de entrada","Conversas de todos os canais.",button("Simular entrada","newIncoming",true,"plus"))+'<div class="card empty">Nenhuma conversa.</div>';let last=l=>l.messages.at(-1);return title("Caixa de entrada","Uma conversa por cliente, independentemente do canal.",button("Simular entrada","newIncoming",true,"plus"))+`<div class="card inbox ${mobileChat?"has-chat":""}"><section class="inboxlist"><div class="inbox-top"><input id="inboxSearch" placeholder="Buscar contato" value="${esc(query)}"><div class="tabs">${["all",...Object.keys(channels)].map(c=>`<button class="tab ${c===filter?"active":""}" data-action="filter:${c}">${c==="all"?"Todos":channels[c]}</button>`).join("")}</div></div><div class="threadlist">${list.map(l=>`<button class="thread ${l.id===current.id?"active":""}" data-action="thread:${l.id}"><span class="avatar">${esc(initials(l.name))}</span><div class="thread-text"><b>${esc(l.name)}</b><p>${esc(last(l)?.text||"Sem mensagens")}</p><div class="threadmeta">${esc(leadChannels(l).map(c=>channels[c]).join(" · "))} · ${l.ai?"LIA":"Rodrigo"}</div></div><span class="threadtime">${esc(last(l)?.time||"")}</span></button>`).join("")||'<div class="empty">Sem conversas.</div>'}</div></section><section class="chat"><div class="chat-head"><button class="btn mobile-only icon-only" data-action="backChat" aria-label="Voltar">${icon("back")}</button>${contact(current)}<span class="badge ${current.ai?"green":"gray"}">${current.ai?"LIA":"Rodrigo"}</span>${button(current.ai?"Assumir":"Devolver à LIA","toggleLeadAI:"+current.id)}<button class="btn brief-only" data-action="brief:${current.id}">Ficha</button></div><div class="messages" id="messages"><div class="day">Histórico unificado · simulação</div>${current.messages.map(m=>`<div class="bubble ${m.from!=="client"?"out":""}">${esc(m.text)}<small>${m.from==="lia"?"LIA · ":m.from==="human"?"Rodrigo · ":""}${esc(channels[m.channel||current.channel]||"")} · ${esc(m.time)}</small></div>`).join("")}</div><div class="composer"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label><input id="simToggle" type="checkbox" ${simulate?"checked":""}> Simular mensagem recebida</label><select id="msgChannel" aria-label="Canal da mensagem">${Object.keys(channels).map(c=>`<option value="${c}" ${c===leadChannels(current).at(-1)?"selected":""}>${channels[c]}</option>`).join("")}</select></div><form id="compose" class="compose-line"><input name="message" maxlength="2000" placeholder="${simulate?"Digite como cliente…":"Escreva como Rodrigo…"}" required autocomplete="off"><button class="btn primary" type="submit" aria-label="Enviar simulação">${icon("send")}</button></form></div></section><aside class="details"><div class="detailprofile"><span class="avatar">${esc(initials(current.name))}</span><h3>${esc(current.name)}</h3><p class="sub">Rodrigo Amaral · CRM</p><div style="margin-top:8px">${stageBadge(current.stage)}</div></div>${detailsContent(current)}</aside></div>`}
-function lia(){return title("Assistente LIA","Atendimento natural, memória contextual e controle do corretor.")+`<div class="info-box">Modo simulado: regras locais, não um modelo de IA conectado. As respostas e os agendamentos não são enviados a clientes reais.</div><div class="two"><section class="card panel"><h2>Operação</h2>${[["aiEnabled","Atendimento 24h","Responder automaticamente às mensagens simuladas"],["autoQualify","Memória comercial","Extrair e reutilizar dados já informados"],["autoMatch","Catálogo unificado","Pesquisar imóveis conforme o perfil de cada cliente"]].map(([k,t,d])=>`<div class="settings-row"><div><h3>${t}</h3><p>${d}</p></div><button role="switch" aria-checked="${state[k]}" aria-label="${t}" class="switch ${state[k]?"on":""}" data-action="switch:${k}"><i></i></button></div>`).join("")}</section><section class="card panel"><h2>Teste a conversa</h2><p class="sub" style="margin:12px 0">Diga: “Quero comprar uma casa de três quartos em Itapoá até 600 mil, para morar, com financiamento”. Depois mude de canal e continue a conversa pelo mesmo cliente.</p>${button("Iniciar simulação","newIncoming",true,"chat")}</section></div><section class="card panel"><h2>Diretrizes da LIA</h2>${[["Naturalidade","Apresentar-se como assistente virtual. Uma pergunta pertinente por mensagem, sem saudações repetidas."],["Memória","Reaproveitar cidade, orçamento, intenção, tipo, quartos, finalidade e pagamento. Não perguntar novamente o que já foi informado."],["Estoque","Responder somente com dados cadastrados; identificar exemplos e anúncios externos não confirmados."],["Agenda","Oferecer até três horários internos e registrar a escolha como visita a confirmar."],["Controle humano","Transferir negociação, dúvidas sem dados, documentos e decisões comerciais ao Rodrigo."],["Follow-up","Parar se o cliente recusar; gerar rascunhos apenas com permissão para o canal."]].map(([t,d])=>`<div class="settings-row"><div><h3>${t}</h3><p>${d}</p></div></div>`).join("")}</section>`}
-function actionExtra(cmd,id){switch(cmd){case "newSource":editSource();return true;case "editSource":editSource(id);return true;case "linkProperty":editProperty(undefined,id);return true;case "followupSettings":followupSettings();return true;case "draftFollowup":draftFollowup(id);return true;case "calendarSettings":calendarSettings();return true;case "brief":{let l=lead(id);modal("Ficha de "+l.name,detailsContent(l));return true}default:return false}}
+const nav = [
+  ["dashboard", "dashboard", "Visão geral"],
+  ["inbox", "messages", "Conversas"],
+  ["leads", "users", "Clientes"],
+  ["pipeline", "funnel", "Funil de vendas"],
+  ["calendar", "calendar", "Agenda"],
+  ["properties", "home", "Imóveis"],
+  ["sources", "globe", "Fontes de imóveis"],
+  ["followups", "history", "Follow-ups"],
+  ["lia", "spark", "Assistente LIA"],
+  ["integrations", "plug", "Integrações"],
+];
+let leadStage = "all",
+  leadIntent = "all",
+  available = false,
+  calDate = nowDate(),
+  calView = "week",
+  pipelineIntent = "all",
+  followFilter = "all",
+  collapsed = false;
+const drafts = new Map(),
+  last = (l) => l.messages.at(-1),
+  lastChannel = (l) => last(l)?.channel || l.channel;
+const active = (l) => !stages.slice(-2).includes(l.stage),
+  pending = (l) => l.consent !== "Não deseja" && (!!l.handoff || last(l)?.from === "client");
+const recent = () => [...state.leads].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
+  waitList = () => recent().filter(pending);
+const upcoming = () =>
+  state.appointments
+    .filter((a) => a.status !== "Cancelada" && a.status !== "Realizada" && a.date >= nowDate())
+    .sort(byTime);
+const byTime = (a, b) => (a.date + a.time).localeCompare(b.date + b.time);
+const inList = (text, ...args) =>
+  norm(args.join(" ")).includes(norm(text).trim()) ||
+  (/^[-()\d\s+]+$/.test(text) &&
+    args.some((x) =>
+      String(x || "")
+        .replace(/\D/g, "")
+        .includes(text.replace(/\D/g, "")),
+    ));
+const colors = ["#b4d94b", "#76c674", "#39b79b", "#2d929a", "#235e79", "#102f4b", "#da7777"];
+const groups = [
+  ["whatsapp", "WhatsApp", "#25b875"],
+  ["instagram", "Instagram", "#dd5d98"],
+  ["facebook", "Facebook", "#3c77e1"],
+  ["email", "E-mail", "#eca644"],
+  ["site", "Site", "#8364d7"],
+];
+const group = (ch) =>
+  ({ ig_comment: "instagram", fb_comment: "facebook", meta_ads: "facebook" })[ch] || ch;
+const chanIcon = (ch) =>
+  `<span class="channelicon ${esc(group(ch))}" title="${esc(channels[ch] || "")}">${icon({ email: "mail", site: "globe" }[ch] || group(ch))}</span>`;
+const avatar = (l, ch = false) =>
+  `<span class="avatar av${[...l.name].reduce((s, c) => s + c.charCodeAt(0), 0) % 6}">${esc(initials(l.name))}${ch ? chanIcon(lastChannel(l)) : ""}</span>`;
+const photo = (p, cls = "") =>
+  p?.demo && /^p[1-6]$/.test(p.id)
+    ? `<img class="photo ${cls}" src="assets/${p.id}.webp" alt="Foto ilustrativa de ${esc(p.title)}" loading="lazy">`
+    : `<span class="photo placeholder ${cls}">${icon(p?.type === "Terreno" ? "land" : "building2")}</span>`;
+const btnIcon = (i, action, label, cls = "") =>
+  `<button type="button" class="iconbtn ${cls}" data-action="${esc(action)}" title="${esc(label)}" aria-label="${esc(label)}">${icon(i)}</button>`;
+const link = (label, action, i = "arrowR") =>
+  `<button type="button" class="textbtn" data-action="${esc(action)}">${esc(label)}${i ? icon(i) : ""}</button>`;
+const head = (name, extra = "", hint = "") =>
+  `<div class="section-head"><div><h2>${esc(name)}</h2>${hint ? `<p class="sub">${esc(hint)}</p>` : ""}</div>${extra}</div>`;
+const title = (name, sub, actions = "") =>
+  `<div class="pagetitle"><div><h1>${esc(name)}</h1><p class="sub">${esc(sub)}</p></div><div class="actions">${actions}</div></div>`;
+const empty = (t, content = "", i = "box") =>
+  `<div class="empty">${icon(i)}<p>${esc(t)}</p>${content}</div>`;
+const hint = (t, i = "info") => `<div class="info-box">${icon(i)}<span>${esc(t)}</span></div>`;
+const pill = (t, cls = "") => `<span class="pill ${cls}">${esc(t)}</span>`;
+const badge = (stage) =>
+  `<span class="stage"><i style="--c:${colors[stages.indexOf(stage)]}"></i>${esc(stage)}</span>`;
+const select = (id, label, opts, val) =>
+  `<select aria-label="${esc(label)}" id="${id}">${opts.map(([k, v]) => `<option value="${esc(k)}" ${k === val ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+const opt = (arr, all) => [["all", all], ...arr.map((c) => [c, c])];
+const searchBox = (id, label, q = "") =>
+  `<label class="search">${icon("search")}<input type="search" autocomplete="off" id="${id}" placeholder="${esc(label)}" aria-label="${esc(label)}" value="${esc(q)}"></label>`;
+const formPick = (k, title, opts, val) =>
+  `<div class="field full"><label for="f-${k}">${title}</label>${select("f-" + k, title, opts, val).replace("<select ", `<select name="${k}" `)}</div>`;
+const localDate = (d, format) => new Date(d + "T12:00:00").toLocaleDateString("pt-BR", format);
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const longDate = (d) => cap(localDate(d, { dateStyle: "full" }));
+const shortDate = (d) => localDate(d, { day: "2-digit", month: "2-digit" });
+const region = () =>
+  state.calendarSettings.zone === "America/Sao_Paulo" ? "Horário de Brasília" : "Horário de MS";
+const $modal = $("#modal");
+function toast(text) {
+  if ($modal.open) {
+    let el = $("#formError");
+    if (el) {
+      el.textContent = text;
+      el.scrollIntoView({ block: "nearest" });
+    }
+    return;
+  }
+  const el = $("#toast");
+  el.textContent = storageError
+    ? "O navegador bloqueou a gravação. Alterações apenas nesta sessão."
+    : text;
+  el.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (el.hidden = true), 3600);
+}
+function modal(name, body, handler, cls = "") {
+  $modal.className = cls;
+  $modal.innerHTML = `<div class="modalbox"><div class="modalhead"><h2 id="modalTitle">${esc(name)}</h2>${btnIcon("close", "closeModal", "Fechar")}</div><div class="modalcontent">${body}<p id="formError" role="alert"></p></div></div>`;
+  if (handler)
+    $("#modal form").onsubmit = (e) => {
+      e.preventDefault();
+      handler(Object.fromEntries(new FormData(e.currentTarget)));
+    };
+  if (!$modal.open) $modal.showModal();
+  $modal.scrollTop = 0;
+  if (cls === "searchmodal" || innerWidth > 700)
+    $("#modal input,#modal select,#modal textarea")?.focus({ preventScroll: true });
+}
+function closeModal() {
+  if ($modal.open) $modal.close();
+  $modal.replaceChildren();
+}
+function go(p) {
+  closeModal();
+  page = p;
+  mobileChat = false;
+  query = searchLead = searchProp = "";
+  leadStage = leadIntent = filter = propFilter = pipelineIntent = followFilter = "all";
+  available = false;
+  leadOrigin = "all";
+  calDate = nowDate();
+  calView = "week";
+  render();
+  window.scrollTo(0, 0);
+}
+function openThread(id, asClient = false) {
+  closeModal();
+  page = "inbox";
+  selected = id;
+  filter = "all";
+  query = "";
+  mobileChat = true;
+  simulate = asClient;
+  render();
+  window.scrollTo(0, 0);
+}
+const branding = `<span class="symbol" aria-hidden="true"></span><span class="brandname">Rodrigo <b>Amaral</b><small>Corretor de imóveis</small></span>`;
+function navItem([k, i, t], count) {
+  return `<button data-action="go:${k}" ${page === k ? 'aria-current="page"' : ""}>${icon(i)}<span>${t}</span>${k === "inbox" && count ? `<b>${count}</b>` : k === "lia" && state.aiEnabled ? '<i class="online"></i>' : ""}</button>`;
+}
+function sidebar(count, mobile = false) {
+  return `<div class="sidebody"><div class="brand">${branding}${mobile ? btnIcon("close", "closeModal", "Fechar menu") : ""}</div><nav aria-label="Menu principal">${nav.map((n, j) => (j === 0 ? '<div class="navgroup">Principal</div>' : j === 5 ? '<div class="navgroup">Portfólio</div>' : j === 7 ? '<div class="navgroup">Automação</div>' : "") + navItem(n, count)).join("")}</nav><div class="sidefoot">${navItem(["settings", "settings", "Configurações"])}<button class="demo" data-action="demo">${icon("eye")}<span>Modo demonstração</span>${icon("chevron")}</button></div></div>`;
+}
+function shell(body) {
+  let count = waitList().length;
+  return `<div class="shell ${collapsed ? "collapsed" : ""} ${page === "inbox" ? "inbox-shell" : ""}"><aside class="sidebar">${sidebar(count)}</aside><div class="workspace">
+  <header class="topbar"><div class="topTitle">${btnIcon("panel", "collapse", collapsed ? "Expandir menu" : "Recolher menu")}<strong>${page === "settings" ? "Configurações" : currentTitle()}</strong></div><button class="mobilebrand" data-action="go:dashboard" aria-label="Rodrigo Amaral • Início">${branding}</button>
+  <button class="global" data-action="search" aria-label="Buscar clientes ou imóveis">${icon("search")}<span>Buscar clientes, imóveis...</span><kbd>Ctrl K</kbd></button>
+  <button class="notify iconbtn" data-action="notifications" aria-label="Notificações, ${count} conversas pendentes">${icon("bell")}${count ? "<i></i>" : ""}</button>
+  <button class="profile" data-action="profile" aria-label="Perfil de Rodrigo Amaral"><span class="avatar">RA</span><span>Rodrigo Amaral<small>CRECI/MS 6256</small></span>${icon("down")}</button><button class="minidemo" data-action="demo">Demo</button></header>
+  <main id="main" class="page-${page}">${storageError ? hint("Gravação local indisponível. Exporte seus dados antes de sair.", "warning") : ""}${body}</main></div>
+  <nav class="bottom" aria-label="Acesso rápido">${[
+    ["dashboard", "dashboard", "Início"],
+    ["inbox", "messages", "Conversas"],
+    ["quick", "plus", "Criar"],
+    ["calendar", "calendar", "Agenda"],
+    ["more", "menu", "Mais"],
+  ]
+    .map(
+      ([key, i, t]) =>
+        `<button type="button" data-action="${["quick", "more"].includes(key) ? key : "go:" + key}" class="tab-${key}" ${page === key || (key === "more" && !["dashboard", "inbox", "calendar"].includes(page)) ? 'aria-current="page"' : ""}><span>${icon(i)}${key === "inbox" && count ? `<b>${count}</b>` : ""}</span>${t}</button>`,
+    )
+    .join("")}</nav></div>`;
+}
 
+// Operational overview
+const kpi = (name, value, i, cls, action) =>
+  `<button class="card stat ${cls}" data-action="${action}"><span class="tile">${icon(i)}</span><span><span class="statname">${name}</span><strong>${value}</strong></span>${icon("chevron")}</button>`;
+function funnelChart() {
+  const win = state.leads.filter((l) => l.stage !== stages[6]),
+    labels = [
+      "Novo contato",
+      "Qualificado",
+      "Imóveis apresentados",
+      "Visita agendada",
+      "Proposta",
+      "Fechado",
+    ];
+  return `<section class="card panel funnel">${head("Funil de vendas", link("Ver funil", "go:pipeline"))}
+  <div class="fchart">${labels
+    .map((t, i) => {
+      let n = win.filter((l) => l.stage === stages[i]).length;
+      return `<button class="fline" data-action="stage:${i}" style="--c:${colors[i]};--cut:${i * 6.8}%"><span class="band"></span><i></i><span>${t}</span><b>${n}</b><em>${win.length ? Math.round((n / win.length) * 100) : 0}%</em></button>`;
+    })
+    .join("")}</div></section>`;
+}
+function origins() {
+  const total = state.leads.length;
+  let start = 0,
+    segments = [];
+  const legend = groups
+    .map(([key, label, color]) => {
+      let n = state.leads.filter((l) => group(l.channel) === key).length,
+        pct = (n * 100) / (total || 1);
+      segments.push(`${color} ${start}% ${start + pct}%`);
+      start += pct;
+      return `<button data-action="origin:${key}" style="--c:${color}">${chanIcon(key)}<span>${label}</span><b>${n}</b><em>${Math.round(pct)}%</em></button>`;
+    })
+    .join("");
+  return `<section class="card panel origins">${head("Origem dos clientes", link("Ver clientes", "go:leads"))}<div class="chartbody"><div class="donut" style="background:conic-gradient(${segments.join(",")})"><div><b>${total}</b>Clientes</div></div><div class="legend">${legend}</div></div></section>`;
+}
+function convoRow(l, asThread = false) {
+  const msg = last(l);
+  return `<button class="conv-row ${asThread && selected === l.id ? "selected" : ""}" data-action="${asThread ? "thread" : "open"}:${esc(l.id)}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.handoff ? "Rodrigo precisa assumir a conversa" : msg ? (msg.from === "client" ? "" : msg.from === "lia" ? "LIA · " : "Você · ") + msg.text : "Sem mensagens")}</small></span><span class="msgtime">${esc(msg?.time)}${pending(l) ? '<i aria-label="Pendente"></i>' : ""}</span></button>`;
+}
+function apptRow(a, compact = false) {
+  const p = prop(a.propertyId),
+    l = lead(a.leadId);
+  return `<button class="visitrow ${a.status === "Cancelada" ? "cancelled" : ""}" data-action="visit:${esc(a.id)}"><span class="hour">${esc(a.time)}</span><i class="vline v${["Confirmada", "A confirmar", "Realizada"].indexOf(a.status)}"></i><span class="rowcontent"><b>${esc(p?.title || "Imóvel a confirmar")}</b><small>${esc(l?.name || "Cliente")}</small></span>${compact ? "" : pill(a.status, a.status === "Confirmada" ? "green" : a.status === "A confirmar" ? "amber" : "")}${photo(p)}${compact ? "" : icon("chevron")}</button>`;
+}
+function dashboard() {
+  const appts = state.appointments
+    .filter((a) => a.date === nowDate() && a.status !== "Cancelada")
+    .sort(byTime);
+  const next = upcoming()[0],
+    openDays = Array.from({ length: 7 }, (_, i) => datePlus(nowDate(), i));
+  const freeDay = () =>
+    `<div class="freeDay"><div class="miniweek">${openDays.map((d, i) => `<button data-action="openDay:${d}" aria-label="${longDate(d)}" class="${i ? "" : "today"}"><small>${localDate(d, { weekday: "short" }).replace(".", "")}</small><b>${d.slice(-2)}</b></button>`).join("")}</div>${next ? `<small>Próxima visita · ${displayDate(next.date)}</small>${apptRow(next, true)}` : `<div class="freeNote"><small>Sem visitas para hoje.</small>${button("Agendar visita", "newAppointment", false, "plus")}</div>`}</div>`;
+  const hot = recent()
+    .filter((l) => l.messages.length)
+    .slice(0, 4);
+  return `<div class="hero"><div><span>${icon("calendar")}${longDate(nowDate())}</span><h1>Olá, Rodrigo<span>!</span></h1>
+  <div class="actions">${button("Novo cliente", "newLead", true, "plus")}${button("Agendar visita", "newAppointment", false, "calendarPlus")}</div></div></div>
+  <div class="stats">${kpi("Clientes ativos", state.leads.filter(active).length, "users", "sky", "active")}${kpi("Conversas pendentes", waitList().length, "messages", "mint", "pending")}${kpi("Visitas agendadas", upcoming().length, "calendarCheck", "violet", "upcoming")}${kpi("Imóveis disponíveis", state.properties.filter(isCurrent).length, "home", "gold", "available")}</div>
+  <div class="dashboardgrid">${funnelChart()}<section class="card panel agendaMini">${head("Agenda de hoje", link("Ver agenda", "go:calendar"))}
+  <div class="todays">${
+    appts
+      .slice(0, 3)
+      .map((a) => apptRow(a, true))
+      .join("") || freeDay()
+  }</div>
+  ${appts.length > 3 ? link(`Mais ${appts.length - 3} hoje`, "go:calendar") : ""}</section>
+  <section class="card panel recent">${head("Conversas recentes", link("Ver todas", "go:inbox"))}${hot.map((l) => convoRow(l)).join("") || empty("Ainda não há mensagens aqui.", button("Simular entrada", "newIncoming"))}</section>${origins()}</div>`;
+}
+let leadOrigin = "all";
+const stageMenu = (l) =>
+  `<select aria-label="Etapa de ${esc(l.name)}" class="stageMenu" data-stage="${esc(l.id)}" style="--c:${colors[stages.indexOf(l.stage)]}">${options(stages, l.stage)}</select>`;
+function leads() {
+  const list = recent().filter(
+    (l) =>
+      inList(searchLead, l.name, l.city, l.phone, l.email, l.intent, l.memory?.neighborhood) &&
+      (leadStage === "all" || (leadStage === "active" ? active(l) : l.stage === leadStage)) &&
+      (leadIntent === "all" || l.intent === leadIntent) &&
+      (leadOrigin === "all" || group(l.channel) === leadOrigin),
+  );
+  return (
+    title(
+      "Clientes",
+      `${list.length} de ${state.leads.length} cadastros`,
+      button("Novo cliente", "newLead", true, "plus"),
+    ) +
+    `<div class="filters">${searchBox("leadSearch", "Nome, telefone, cidade...", searchLead)}${select("leadStage", "Etapa", [["all", "Todas as etapas"], ["active", "Clientes ativos"], ...stages.map((t) => [t, t])], leadStage)}${select("leadIntent", "Objetivo", opt(intents, "Todos os objetivos"), leadIntent)}${select("originFilter", "Origem", [["all", "Todas as origens"], ...groups], leadOrigin)}</div>
+  <div class="card clients"><div class="clientrow rowhead"><span>Cliente</span><span>Objetivo</span><span>Orçamento</span><span>Etapa</span><span>Ações</span></div>${list.map((l) => `<div class="clientrow"><button class="person" data-action="brief:${l.id}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.city || channels[l.channel])}</small></span></button><span>${esc(l.intent)}</span><span>${l.budget ? money(l.budget) : "A definir"}</span>${stageMenu(l)}<div class="rowactions">${btnIcon("messages", "open:" + l.id, "Conversar com " + l.name)}${btnIcon("calendarPlus", "newAppointment:" + l.id, "Agendar com " + l.name)}${btnIcon("edit", "editLead:" + l.id, "Editar " + l.name)}</div></div>`).join("") || empty("Nenhum cliente com esses critérios.", button("Limpar filtros", "go:leads"), "search")}</div>`
+  );
+}
+function pipeline() {
+  const list = state.leads.filter((l) => pipelineIntent === "all" || l.intent === pipelineIntent);
+  return (
+    title(
+      "Funil de vendas",
+      "Arraste os cartões ou escolha a etapa em cada oportunidade.",
+      button("Novo cliente", "newLead", true, "userPlus"),
+    ) +
+    `<div class="filters">${select("pipelineIntent", "Objetivo", opt(intents, "Todos os objetivos"), pipelineIntent)}${select("jump", "Ir para etapa", [["", "Ir para etapa"], ...stages.map((s, i) => [String(i), s])], "")}<div class="rowactions navarrows">${btnIcon("prev", "left", "Etapas anteriores")}${btnIcon("chevron", "right", "Próximas etapas")}</div></div>
+  <div class="kanban">${stages
+    .map((s, i) => {
+      let cards = list.filter((l) => l.stage === s);
+      return `<section id="lane${i}" class="lane" data-drop="${s}"><div>${badge(s)}<b>${cards.length}</b></div>${cards.map((l) => `<article class="card deal" draggable="true" data-drag="${l.id}"><button class="person" data-action="brief:${l.id}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.intent)} · ${esc(l.city || "Sem cidade")}</small></span>${icon("grip")}</button><div class="dealprice">${l.budget ? money(l.budget) : "A definir"} ${pill(l.status, l.status === "Quente" ? "amber" : "")}</div><div>${stageMenu(l)}${btnIcon("messages", "open:" + l.id, "Conversar")}</div></article>`).join("")}<button class="addcard" data-action="laneLead:${i}">${icon("plus")}Novo cliente</button></section>`;
+    })
+    .join("")}</div>`
+  );
+}
 
-function render(){let f={dashboard,inbox,leads,pipeline,properties,sources:sourcePage,calendar,followups,lia,integrations}[page]||dashboard;$("#app").innerHTML=shell(f());if(page==="inbox"){let el=$("#messages");if(el)el.scrollTop=el.scrollHeight;let compose=$("#compose");if(compose)compose.onsubmit=e=>{e.preventDefault();let msg=new FormData(compose).get("message"),l=lead(selected);if(!l||!String(msg).trim())return;let ch=$("#msgChannel")?.value||l.channel;if(simulate)receive(l,msg,ch);else{l.messages.push({from:"human",text:String(msg).trim(),time:stamp(),channel:ch});l.channels=[...new Set([...leadChannels(l),ch])];save()}render();$("#compose input")?.focus()};let a=$("#simToggle");if(a)a.onchange=e=>{simulate=e.target.checked;render();$("#compose input")?.focus()}}}
-function doAction(action){let [cmd,id]=action.split(":");if(actionExtra(cmd,id))return;switch(cmd){case "go":go(id);break;case "menu":$(".sidebar").classList.toggle("show");break;case "filter":filter=id;{let matches=state.leads.filter(l=>filter==="all"||leadChannels(l).includes(filter));if(matches.length&&!matches.some(l=>l.id===selected))selected=matches[0].id;}render();break;case "thread":selected=id;mobileChat=true;render();break;case "backChat":mobileChat=false;render();break;case "open":page="inbox";selected=id;filter="all";mobileChat=true;render();break;case "newLead":editLead();break;case "editLead":editLead(id);break;case "newProperty":editProperty();break;case "editProperty":editProperty(id);break;case "toggleProperty":{let p=prop(id);if(!p)return;p.status=p.status==="Disponível"?"Reservado":"Disponível";save();render();toast("Disponibilidade atualizada.");break}case "newIncoming":newIncoming();break;case "toggleLeadAI":{let l=lead(id);l.ai=!l.ai;save();render();toast(l.ai?"Atendimento devolvido à LIA.":"Atendimento humano ativado.");break}case "newAppointment":newAppointment(id);break;case "switch":state[id]=!state[id];save();render();break;case "closeModal":closeModal();break;case "connect":{let data=id==="ai"?["OpenAI + Supabase","Ativação futura no servidor",["Projeto Supabase e tabelas com isolamento por imobiliária","Autenticação e políticas de segurança por perfil","Chave da OpenAI armazenada exclusivamente no servidor","Funções controladas para consultar imóveis, atualizar leads e encaminhar corretores","Monitoramento e auditoria antes de habilitar mensagens reais"]]:channelDetails[id];modal(data[0],`<p class="sub">${esc(data[1])}</p><ul>${data[2].map(x=>`<li>${esc(x)}</li>`).join("")}</ul><div class="info-box">Conexão não ativa. A configuração será feita em uma etapa futura, em ambiente seguro.</div><div class="formactions">${button("Entendi","closeModal",true)}</div>`);break}case "export":{let blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="rodrigo-amaral-crm-demonstracao.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);toast("Exportação iniciada.");break}}}
-document.addEventListener("click",e=>{let b=e.target.closest("[data-action]");if(b){e.preventDefault();doAction(b.dataset.action)}else if(e.target.classList.contains("modalback"))closeModal()});
-document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
-document.addEventListener("change",e=>{let el=e.target;if(el.dataset.stage){lead(el.dataset.stage).stage=el.value;save();render();toast("Etapa comercial atualizada.")}else if(el.dataset.appointment){let a=state.appointments.find(a=>a.id===el.dataset.appointment);a.status=el.value;save();render();toast("Compromisso atualizado.")}else if(el.id==="propFilter"){propFilter=el.value;render()}});
-document.addEventListener("input",e=>{let el=e.target,key=el.id;if(!["inboxSearch","leadSearch","propSearch"].includes(key))return;let val=el.value,pos=el.selectionStart;if(key==="inboxSearch")query=val;if(key==="leadSearch")searchLead=val;if(key==="propSearch")searchProp=val;render();let next=$("#"+key);next?.focus();next?.setSelectionRange(pos,pos)});
-document.addEventListener("dragstart",e=>{let card=e.target.closest("[data-drag]");if(card)e.dataTransfer.setData("text/plain",card.dataset.drag)});
-document.addEventListener("dragover",e=>{let col=e.target.closest("[data-drop]");if(col){e.preventDefault();col.classList.add("dragover")}});
-document.addEventListener("dragleave",e=>{e.target.closest("[data-drop]")?.classList.remove("dragover")});document.addEventListener("drop",e=>{let col=e.target.closest("[data-drop]");if(col){e.preventDefault();let l=lead(e.dataTransfer.getData("text/plain"));if(l){l.stage=col.dataset.drop;save();render();toast("Oportunidade movimentada.")}}});
-setupState();
+// Local catalog and sources
+const pPrice = (p) =>
+  p.price
+    ? money(p.price) +
+      (p.intent === "Temporada" ? " /dia" : p.intent === "Locação anual" ? " /mês" : "")
+    : "Sob consulta";
+const pFacts = (p) =>
+  `<div class="facts">${[
+    ["bed", p.beds, "quartos"],
+    ["bath", p.baths, "banheiros"],
+    ["area", p.area, "m²"],
+  ]
+    .filter((x) => x[1])
+    .map(([i, n, t]) => `<span>${icon(i)}${n} ${n === 1 ? t.replace(/s$/, "") : t}</span>`)
+    .join("")}</div>`;
+const pStatus = (p) =>
+  isCurrent(p)
+    ? pill("Disponível", "green")
+    : pill(p.status === "Disponível" ? "Revisar anúncio" : p.status, "amber");
+function properties() {
+  const list = state.properties.filter(
+    (p) =>
+      (propFilter === "all" || p.intent === propFilter) &&
+      (!available || isCurrent(p)) &&
+      inList(searchProp, p.title, p.type, p.neighborhood, p.city, sourceById(p.sourceId)?.name),
+  );
+  return (
+    title(
+      "Imóveis",
+      `${list.length} ${list.length === 1 ? "imóvel" : "imóveis"} no catálogo · Fotos ilustrativas`,
+      button("Fontes", "go:sources", false, "globe") +
+        button("Novo imóvel", "newProperty", true, "plus"),
+    ) +
+    `<div class="filters">${searchBox("propSearch", "Imóvel, cidade, bairro ou fonte...", searchProp)}${select("propFilter", "Modalidade", opt(["Comprar", "Locação anual", "Temporada"], "Todas as modalidades"), propFilter)}<label class="check"><input type="checkbox" id="available" ${available ? "checked" : ""}>Só disponíveis</label></div>
+  <div class="grid3">${list.map((p) => `<article class="card property"><button data-action="property:${p.id}"><div>${photo(p)}${pStatus(p)}</div><div class="ptext"><span>${esc(p.intent === "Comprar" ? "Venda" : p.intent)} · ${esc(sourceById(p.sourceId)?.name || (p.demo ? "Exemplo" : "Próprio"))}</span><h2>${esc(p.title)}</h2><p>${icon("pin")}${esc([p.neighborhood, p.city].filter(Boolean).join(", "))}</p>${pFacts(p)}</div></button><div class="pfoot"><strong>${pPrice(p)}</strong>${btnIcon("edit", "editProperty:" + p.id, "Editar " + p.title)}${btnIcon("calendarPlus", "newAt:" + p.id, "Agendar visita")}</div></article>`).join("") || empty("Nenhum imóvel encontrado.", button("Limpar filtros", "go:properties"), "home")}</div>`
+  );
+}
+const facts = (rows) =>
+  `<dl>${rows
+    .filter((x) => !!x[1])
+    .map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`)
+    .join("")}</dl>`;
+function propertyInfo(id) {
+  let p = prop(id);
+  modal(
+    p.title,
+    `${photo(p, "bigphoto")}<div class="section-head"><h2>${pPrice(p)}</h2>${pStatus(p)}</div>${pFacts(p)}${facts(
+      [
+        ["Modalidade", p.intent === "Comprar" ? "Venda" : p.intent],
+        ["Cidade", p.city],
+        ["Bairro", p.neighborhood],
+        ["Observações", p.notes],
+        ["Origem", sourceById(p.sourceId)?.name || "Catálogo interno"],
+        ["Conferência", p.checkedAt && displayDate(p.checkedAt)],
+        ["Preço anterior", p.priceHistory?.length ? money(p.priceHistory.at(-1).old) : null],
+      ],
+    )}${p.demo ? hint("Imóvel e foto de demonstração.") : p.sourceId && !isCurrent(p) ? hint("Confira o anúncio antes de recomendar este imóvel.", "warning") : ""}<div class="formactions">${sourceLink(p.url)}${button("Editar", "editProperty:" + id, false, "edit")}${button("Agendar visita", "newAt:" + id, true, "calendarPlus")}</div>`,
+  );
+}
+function sourcePage() {
+  return (
+    title(
+      "Fontes de imóveis",
+      "Vincule anúncios por link e registre a data da conferência.",
+      button("Adicionar fonte", "newSource", true, "plus"),
+    ) +
+    hint(
+      "A consulta aos portais é manual. A LIA só sugere anúncios externos de fontes ativas, disponíveis e conferidos nos últimos sete dias.",
+    ) +
+    `<div class="two">${state.sources.map((s) => `<article class="card panel provider"><div class="section-head"><span class="tile">${icon(s.kind.startsWith("Instagram") ? "instagram" : "globe")}</span>${pill(s.enabled ? "Ativa" : "Pausada", s.enabled ? "green" : "")}${btnIcon("edit", "editSource:" + s.id, "Editar fonte")}</div><h2>${esc(s.name)}</h2><p class="sub">${esc(s.region)} · ${state.properties.filter((p) => p.sourceId === s.id).length} imóveis</p><p>${esc(s.notes)}</p><div class="actions">${sourceLink(s.url, "Abrir fonte ↗")}${button("Vincular imóvel", "linkProperty:" + s.id, false, "link")}</div></article>`).join("")}</div>`
+  );
+}
+// Calendar
+const appointment = (id) => state.appointments.find((a) => a.id === id);
+function calendar() {
+  const from = datePlus(calDate, -((new Date(calDate + "T12:00:00").getDay() + 6) % 7));
+  let dates = Array.from({ length: 7 }, (_, i) => datePlus(from, i));
+  let week = calView === "week",
+    all = calView === "all",
+    list = all
+      ? [...state.appointments].sort(byTime)
+      : week
+        ? state.appointments.filter((a) => a.date === calDate).sort(byTime)
+        : upcoming();
+  return (
+    title(
+      "Agenda",
+      `${region()} · Agenda interna`,
+      button("Horários", "calendarSettings", false, "settings") +
+        button("Agendar visita", "newAppointment", true, "calendarPlus"),
+    ) +
+    `<section class="card panel calendar"><div class="calendarhead"><div class="seg">${[
+      ["week", "Semana"],
+      ["next", "Agendadas"],
+      ["all", "Todas"],
+    ]
+      .map(
+        ([key, name]) =>
+          `<button data-action="changeView:${key}" class="${calView === key ? "on" : ""}">${name}</button>`,
+      )
+      .join("")}</div>
+  ${week ? `<div class="actions">${btnIcon("prev", "week:-7", "Semana anterior")}${button("Hoje", "go:calendar")}${btnIcon("chevron", "week:7", "Próxima semana")}<input type="date" value="${calDate}" id="calDate" aria-label="Escolher data"></div>` : ""}</div>
+  ${week ? `<div class="days">${dates.map((d) => `<button data-action="day:${d}" class="${d === calDate ? "selected" : ""} ${nowDate() === d ? "today" : ""}"><span>${localDate(d, { weekday: "short" }).replace(".", "")}</span><strong>${d.slice(-2)}</strong><i ${state.appointments.some((a) => a.date === d && a.status !== "Cancelada") ? 'class="has"' : ""}></i></button>`).join("")}</div>` : ""}
+  ${
+    list.length
+      ? [...new Set(list.map((a) => a.date))]
+          .map(
+            (d) =>
+              `<h3 class="datelabel">${longDate(d)}</h3>${list
+                .filter((a) => a.date === d)
+                .map((a) => apptRow(a))
+                .join("")}`,
+          )
+          .join("")
+      : empty(
+          week ? "Sem visitas em " + shortDate(calDate) + "." : "Nenhuma visita agendada.",
+          button("Agendar visita", "newAppointment", false, "plus"),
+          "calendar",
+        )
+  }
+  </section>${hint("Abra uma visita para alterar o horário, confirmar ou criar uma cópia no Google Agenda. Mudanças posteriores ficam na agenda interna.", "calendar")}`
+  );
+}
+function visit(id) {
+  const a = appointment(id),
+    p = prop(a.propertyId),
+    l = lead(a.leadId),
+    cancel = a.status === "Cancelada",
+    done = a.status === "Realizada";
+  modal(
+    p?.title || "Visita a definir",
+    `${p ? photo(p, "bigphoto") : ""}<div class="section-head"><h2>${esc(l.name)}</h2>${pill(a.status, a.status === "Confirmada" ? "green" : "")}</div>${facts(
+      [
+        ["Data", longDate(a.date)],
+        ["Início", `${a.time} · ${region()}`],
+        ["Duração", a.duration + " min"],
+        ["Local", [p?.neighborhood, p?.city].filter(Boolean).join(", ")],
+      ],
+    )}
+  ${!cancel && !done ? `<div class="actions">${button("Conversa", "open:" + l.id, false, "messages")}${sourceLink(googleLink(a), "Copiar para Google Agenda ↗")}</div>` : ""}<div class="formactions">${cancel || done ? "" : button("Cancelar visita", "cancelVisit:" + id)}${button(cancel || done ? "Reagendar" : "Alterar", "reschedule:" + id, false, "edit")}${cancel || done ? "" : button(a.status === "Confirmada" ? "Concluir visita" : "Confirmar visita", "confirmVisit:" + id, true, "check")}</div>`,
+  );
+}
+function newAppointment(leadId, propertyId, id) {
+  if (!state.leads.length) return editLead();
+  const old = appointment(id),
+    date = old?.date || (page === "calendar" && calView === "week" ? calDate : nowDate()),
+    pid = old?.propertyId || propertyId || lead(leadId)?.memory?.propertyId;
+  const c = state.calendarSettings,
+    free = c.hours.find(
+      (h) => slotFree(date, h, c.duration, id) && (date !== nowDate() || h > stamp()),
+    );
+  modal(
+    old ? "Alterar visita" : "Agendar visita",
+    form(
+      formPick(
+        "leadId",
+        "Cliente",
+        state.leads.map((l) => [l.id, l.name]),
+        old?.leadId || leadId,
+      ) +
+        formPick(
+          "propertyId",
+          "Imóvel",
+          [
+            ["", "A confirmar"],
+            ...state.properties.map((p) => [p.id, p.title + (!isCurrent(p) ? " · conferir" : "")]),
+          ],
+          pid,
+        ) +
+        field("Data", "date", date, "date", "required") +
+        field("Horário", "time", old?.time || free || "09:00", "time", "required") +
+        field(
+          "Duração (min)",
+          "duration",
+          old?.duration || c.duration,
+          "number",
+          "required min=15 max=180",
+        ) +
+        selectField("Status", "status", ["A confirmar", "Confirmada"], old?.status || "A confirmar") +
+        `<div class="full sub">${region()} · Os conflitos são verificados na agenda interna.</div>`,
+      "Salvar visita",
+    ),
+    (f) => {
+      if (!slotFree(f.date, f.time, +f.duration, id))
+        return toast("Esse horário coincide com outra visita. Escolha um intervalo livre.");
+      if (f.status === "Confirmada" && !f.propertyId)
+        return toast("Escolha o imóvel antes de confirmar.");
+      if (f.status === "Confirmada" && f.propertyId && !isCurrent(prop(f.propertyId)))
+        return toast("Confira a disponibilidade do imóvel antes de confirmar.");
+      let row = { ...f, id: id || uid(), duration: +f.duration, broker: "Rodrigo Amaral" };
+      if (old) Object.assign(old, row);
+      else state.appointments.push(row);
+      let l = lead(f.leadId);
+      if (stages.indexOf(l.stage) < 3) l.stage = stages[3];
+      if (f.propertyId) memory(l).propertyId = f.propertyId;
+      memory(l).slots = [];
+      calDate = f.date;
+      calView = "week";
+      save();
+      closeModal();
+      render();
+      toast("Visita salva na agenda interna.");
+    },
+  );
+}
+
+// Conversations
+function detailsContent(l) {
+  const m = memory(l),
+    suggestions = selectMatches(l).slice(0, 3);
+  return `<div class="detailhead">${head("Ficha do cliente", btnIcon("edit", "editLead:" + l.id, "Editar ficha"))}
+  ${stageMenu(l)}${facts([
+    ["Objetivo", l.intent],
+    ["Finalidade", m.purpose],
+    ["Orçamento", l.budget && money(l.budget)],
+    ["Cidade", l.city],
+    ["Bairro", m.neighborhood],
+    ["Tipo", m.type],
+    ["Quartos", l.beds],
+    ["Pagamento", m.payment],
+    ["Entrada", m.entry && money(m.entry)],
+    ["Preferências", m.preferences],
+    ["Telefone", l.phone],
+    ["E-mail", l.email],
+    ["Origem", channels[l.channel]],
+    ["Follow-up", l.consent],
+  ])}${sourceLink(m.originUrl, "Anúncio de origem ↗")}
+  <div class="actions">${page === "inbox" ? "" : button("Conversar", "open:" + l.id, true, "messages")}${button("Agendar visita", "newAppointment:" + l.id, page === "inbox", "calendarPlus")}</div>
+  ${suggestions.length ? `<h3>Imóveis compatíveis</h3>${suggestions.map((p) => `<button class="suggest" data-action="property:${p.id}">${photo(p)}<span class="rowcontent"><b>${esc(p.title)}</b><small>${pPrice(p)}</small></span></button>`).join("")}` : ""}</div>`;
+}
+function threadBody(l) {
+  const channel = lastChannel(l),
+    on = l.ai && state.aiEnabled && l.consent !== "Não deseja";
+  return `<div class="chathead">${btnIcon("back", "backChat", "Voltar", "chatback")}${avatar(l)}<button class="rowcontent" data-action="brief:${l.id}"><b>${esc(l.name)}</b><small>${leadChannels(
+    l,
+  )
+    .map((c) => channels[c])
+    .join(
+      " · ",
+    )}</small></button>${btnIcon("brief", "brief:" + l.id, "Ficha do cliente", "briefbtn")}${btnIcon("calendarPlus", "newAppointment:" + l.id, "Agendar visita")}</div>
+  <div class="chatmode"><span>${icon(on ? "spark" : "hand")}${on ? "LIA ativa" : "Atendimento manual"} · Demo</span>${state.aiEnabled && l.consent !== "Não deseja" ? link(on ? "Assumir conversa" : "Ativar LIA", "toggleLeadAI:" + l.id, "") : ""}</div>
+  <div class="history">${l.messages.map((msg) => `<article class="bubble ${msg.from === "client" ? "in" : msg.from === "lia" ? "lia" : ""}"><small>${chanIcon(msg.channel)}${msg.from === "client" ? esc(l.name.split(" ")[0]) : msg.from === "lia" ? "LIA" : "Você"} · ${esc(channels[msg.channel])}</small><p>${esc(msg.text)}</p><time>${esc(msg.time)}</time></article>`).join("") || empty("Este cliente ainda não tem mensagens.", button("Simular entrada", "newIncoming:" + l.id))}</div>
+  <form class="composer" id="composer"><div class="composebar"><div class="seg">${[
+    ["agent", "Responder"],
+    ["client", "Simular cliente"],
+  ]
+    .map(
+      ([k, v]) =>
+        `<button type="button" class="${(simulate ? k === "client" : k === "agent") ? "on" : ""}" data-action="compose:${k}">${v}</button>`,
+    )
+    .join("")}</div>
+  ${select(
+    "sendChannel",
+    "Canal",
+    (simulate ? Object.keys(channels) : leadChannels(l)).map((c) => [c, channels[c]]),
+    drafts.get(draftId())?.channel || channel,
+  )}</div>
+  <div class="writebox">${!simulate ? btnIcon("home", "suggest:" + l.id, "Inserir imóvel no rascunho") : ""}<textarea rows="2" id="messageText" maxlength="3000" required aria-label="Mensagem" placeholder="${simulate ? "Escreva como cliente..." : "Escreva sua resposta..."}">${esc(drafts.get(draftId())?.text || "")}</textarea><button type="submit" title="Registrar mensagem simulada" aria-label="Registrar mensagem simulada" class="send">${icon("send")}</button></div><small>Simulação local · Sem envio externo</small></form>`;
+}
+const draftId = () => selected + (simulate ? "-client" : "-human");
+function inbox() {
+  const list = recent().filter(
+    (l) =>
+      (filter === "all" || (filter === "pending" && pending(l)) || leadChannels(l).includes(filter)) &&
+      inList(query, l.name, l.phone, l.city, ...l.messages.map((m) => m.text)),
+  );
+  let l = list.find((x) => x.id === selected) || list[0];
+  if (l && selected !== l.id) {
+    selected = l.id;
+    simulate = false;
+  }
+  return `<div class="inbox card ${mobileChat && l ? "inChat" : ""}"><section class="threads">${head("Conversas", btnIcon("plus", "newIncoming", "Simular entrada", "addthread"))}${searchBox("inboxSearch", "Buscar conversa...", query)}${select("filter", "Filtrar conversas", [["all", "Todos os canais"], ["pending", "Aguardando resposta"], ...Object.entries(channels)], filter)}
+  <div class="threadlist">${list.map((l) => convoRow(l, true)).join("") || empty("Sem conversas neste filtro.", button("Limpar filtros", "go:inbox"), "search")}</div>${button("Simular entrada", "newIncoming", false, "messages")}</section>
+  <section class="conversation">${l ? threadBody(l) : empty("Selecione uma conversa.", "", "messages")}</section><aside class="details">${l ? detailsContent(l) : ""}</aside></div>`;
+}
+function send(e) {
+  e.preventDefault();
+  const l = lead(selected),
+    text = $("#messageText").value.trim(),
+    channel = $("#sendChannel").value;
+  if (!text) return toast("Escreva uma mensagem.");
+  if (simulate) receive(l, text, channel);
+  else {
+    l.messages.push({ from: "human", text, channel, time: stamp(), simulated: true });
+    l.updated = Date.now();
+    l.ai = false;
+    l.handoff = false;
+    const attached = prop(drafts.get(draftId())?.propertyId);
+    if (attached && text.includes(listingText(attached))) {
+      let m = memory(l);
+      m.presented = [...new Set([...m.presented, attached.id])];
+      m.propertyId = attached.id;
+      m.offeredPrices ??= {};
+      m.offeredPrices[attached.id] = attached.price;
+      if (stages.indexOf(l.stage) < 2) l.stage = stages[2];
+    }
+    save();
+  }
+  drafts.delete(draftId());
+  filter = "all";
+  query = "";
+  render();
+  $("#messageText").focus({ preventScroll: true });
+}
+function suggest(id) {
+  const matches = selectMatches(lead(id)),
+    rest = state.properties.filter((p) => isCurrent(p) && !matches.includes(p));
+  const item = (p) =>
+    `<button class="suggest" data-action="insert:${p.id}">${photo(p)}<span class="rowcontent"><b>${esc(p.title)}</b><small>${esc(p.city)} · ${pPrice(p)}</small></span>${icon("plus")}</button>`;
+  modal(
+    "Inserir no rascunho",
+    `<p class="sub">Revise a mensagem antes de registrar a simulação.</p>${matches.length ? "<h3>Compatíveis com a busca</h3>" + matches.map(item).join("") : ""}${rest.length ? "<h3>Outros disponíveis</h3>" + rest.map(item).join("") : ""}${rest.length + matches.length ? "" : empty("Sem imóveis verificados.")}`,
+  );
+}
+function followups() {
+  const q = followupQueue(),
+    visible = q.filter(
+      (r) =>
+        followFilter === "all" ||
+        (followFilter === "due" ? r.date <= nowDate() : r.l.consent === "Autorizado"),
+    );
+  return (
+    title(
+      "Follow-ups",
+      `Retornos após ${state.followupDays.join(", ")} dias da última mensagem.`,
+      button("Ajustar intervalos", "followupSettings", false, "settings"),
+    ) +
+    `<section class="card panel">${head(
+      "Próximos retornos",
+      select(
+        "followFilter",
+        "Filtrar retornos",
+        [
+          ["all", "Todos"],
+          ["due", "Até hoje"],
+          ["allowed", "Autorizados"],
+        ],
+        followFilter,
+      ),
+    )}${visible.map(({ l, date, day }) => `<div class="followrow"><button class="person" data-action="open:${l.id}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.intent)} · ${esc(l.city || "Sem cidade")}</small></span></button><span>D+${day} · ${shortDate(date)}</span>${pill(l.consent === "Autorizado" ? "Autorizado" : "Sem permissão", l.consent === "Autorizado" ? "green" : "")} ${l.consent === "Autorizado" ? button("Revisar mensagem", "draftFollowup:" + l.id, false, "edit") : button("Ver ficha", "editLead:" + l.id, false, "brief")}</div>`).join("") || empty("Não há retornos neste filtro.")}</section>${hint("Apenas contatos autorizados recebem sugestões de rascunho. Uma recusa encerra os retornos. Nenhuma mensagem é enviada externamente.")}`
+  );
+}
+
+channelDetails.ai = [
+  "Modelo de IA",
+  "Gerar respostas com os dados aprovados do atendimento.",
+  [
+    "Conectar um modelo no servidor e proteger a chave da API.",
+    "Restringir consultas à ficha do cliente e aos anúncios verificados.",
+    "Testar o encaminhamento ao corretor e a interrupção dos retornos.",
+  ],
+];
+function integrations() {
+  return (
+    title("Integrações", "Confira o que falta para ativar cada serviço.") +
+    hint(
+      "Ambiente de demonstração. Use dados fictícios e guarde as credenciais fora do CRM.",
+      "shield",
+    ) +
+    `<div class="grid3">${Object.entries(channelDetails)
+      .map(
+        ([key, [name, desc]]) =>
+          `<article class="card panel provider"><div class="section-head">${channels[key] ? chanIcon(key) : icon(key === "ai" ? "spark" : "calendar")}${pill("Pendente")}</div><h2>${name}</h2><p>${desc}</p>${link("Ver requisitos", "connect:" + key)}</article>`,
+      )
+      .join("")}</div>`
+  );
+}
+function lia() {
+  return (
+    title(
+      "Assistente LIA",
+      "Atendimento simulado com memória por cliente.",
+      button("Simular entrada", "newIncoming", true, "messages"),
+    ) +
+    hint("As respostas usam regras locais. A integração com um modelo de IA está pendente.", "spark") +
+    `<div class="two"><section class="card panel">${head("Comportamento")}${[
+      ["aiEnabled", "Respostas da LIA", "Responder às mensagens recebidas na simulação."],
+      ["autoQualify", "Perfil do cliente", "Extrair e reutilizar informações já fornecidas."],
+      ["autoMatch", "Busca de imóveis", "Sugerir anúncios que atendam aos critérios conhecidos."],
+    ]
+      .map(
+        ([key, t, d]) =>
+          `<div class="option"><div><h3>${t}</h3><p>${d}</p></div><button role="switch" aria-checked="${state[key]}" aria-label="${t}" class="switch" data-action="switch:${key}"></button></div>`,
+      )
+      .join("")}</section>
+  <section class="card panel"><div class="section-head"><h2>Teste em dois canais</h2>${icon("messages")}</div><p>Simule uma entrada pelo WhatsApp com a mensagem abaixo.</p><blockquote>Quero comprar uma casa em Itapoá, com três quartos, até 600 mil. Vou financiar.</blockquote><p>Depois, escolha o mesmo cliente no Instagram e peça uma visita. A LIA combina as preferências sem repetir a entrevista.</p>${button("Testar agora", "sample", true, "play")}</section></div>`
+  );
+}
+const demoText =
+  "Os dados ficam neste navegador. Use informações fictícias. A LIA simula respostas por regras locais, sem envio a clientes. As fontes exigem conferência manual e o Google Agenda recebe cópias que você salvar.";
+function settings() {
+  return (
+    title("Configurações", "Preferências deste navegador.") +
+    `<div class="two"><section class="card panel">${head("Preferências")}${[
+      ["calendarSettings", "calendar", region(), "Horários e duração das visitas"],
+      ["followupSettings", "history", "Follow-ups", state.followupDays.join(", ") + " dias"],
+      ["go:lia", "spark", "Assistente LIA", "Memória e respostas locais"],
+      ["go:integrations", "plug", "Integrações", "Requisitos de ativação"],
+    ]
+      .map(shortcut)
+      .join(
+        "",
+      )}</section><section class="card panel">${head("Dados de demonstração")}<p>${demoText}</p>${button("Exportar dados em JSON", "export", false, "download")}</section></div>`
+  );
+}
+function shortcut([action, i, t, desc]) {
+  return `<button class="shortcut" data-action="${esc(action)}">${icon(i)}<span class="rowcontent"><b>${esc(t)}</b>${desc ? `<small>${esc(desc)}</small>` : ""}</span>${icon("chevron")}</button>`;
+}
+const quick = [
+  ["newLead", "userPlus", "Novo cliente"],
+  ["newIncoming", "messages", "Simular entrada"],
+  ["newAppointment", "calendarPlus", "Agendar visita"],
+  ["newProperty", "home", "Novo imóvel"],
+];
+function results(q = "") {
+  if (!q.trim()) return quick.map(shortcut).join("");
+  const hits = [
+    ...state.leads
+      .filter((l) => inList(q, l.name, l.city, l.phone, l.email, ...l.messages.map((m) => m.text)))
+      .map((l) => ["open:" + l.id, "messages", l.name, [l.city, l.intent].filter(Boolean).join(" · ")]),
+    ...state.properties
+      .filter((p) => inList(q, p.title, p.city, p.neighborhood, p.type, p.notes))
+      .map((p) => ["property:" + p.id, "home", p.title, pPrice(p)]),
+    ...state.sources
+      .filter((s) => inList(q, s.name))
+      .map((s) => ["go:sources", "globe", s.name, "Fontes de imóveis"]),
+    ...nav.filter((n) => inList(q, n[2])).map((n) => ["go:" + n[0], n[1], n[2]]),
+    ...quick.filter((n) => inList(q, n[2])),
+  ];
+  return (
+    hits.map(shortcut).join("") || empty("Nenhum resultado. Tente outro nome ou bairro.", "", "search")
+  );
+}
+function notifyPanel() {
+  const waiting = waitList(),
+    visits = upcoming().filter((a) => a.status === "A confirmar"),
+    due = followupQueue().filter((r) => r.date <= nowDate() && r.l.consent === "Autorizado");
+  modal(
+    "Notificações",
+    `${waiting.length ? `<h3>Conversas pendentes · ${waiting.length}</h3>` + waiting.map((l) => convoRow(l)).join("") : ""}${visits.length ? "<h3>Visitas a confirmar</h3>" + visits.map((a) => shortcut(["visit:" + a.id, "calendar", lead(a.leadId).name, displayDate(a.date) + " · " + a.time])).join("") : ""}${due.length ? "<h3>Retornos de hoje e anteriores</h3>" + due.map((r) => shortcut(["draftFollowup:" + r.l.id, "history", r.l.name, "D+" + r.day + " · Revisar mensagem"])).join("") : ""}${waiting.length + visits.length + due.length ? "" : empty("Tudo em dia.", "", "verified")}`,
+  );
+}
+function render() {
+  const view = {
+    dashboard,
+    inbox,
+    leads,
+    pipeline,
+    properties,
+    sources: sourcePage,
+    calendar,
+    followups,
+    lia,
+    integrations,
+    settings,
+  }[page];
+  const position = $(".kanban")?.scrollLeft,
+    sidePosition = $(".sidebody")?.scrollTop,
+    threadPosition = $(".threadlist")?.scrollTop;
+  $("#app").innerHTML = shell(view());
+  document.title = (page === "settings" ? "Configurações" : currentTitle()) + " · Rodrigo Amaral";
+  if ($(".sidebody")) $(".sidebody").scrollTop = sidePosition || 0;
+  if ($(".kanban")) $(".kanban").scrollLeft = position || 0;
+  if ($("#composer")) {
+    $("#composer").onsubmit = send;
+    $(".history").scrollTop = $(".history").scrollHeight;
+    $(".threadlist").scrollTop = threadPosition || 0;
+  }
+}
+function setStatus(id, status) {
+  let a = appointment(id);
+  if (status === "Confirmada" && (!a.propertyId || !isCurrent(prop(a.propertyId)))) {
+    newAppointment(undefined, undefined, id);
+    return toast("Escolha um imóvel disponível antes de confirmar.");
+  }
+  a.status = status;
+  save();
+  closeModal();
+  render();
+  toast("Visita atualizada na agenda interna.");
+}
+function doAction(action) {
+  let [cmd, id] = action.split(":");
+  if ($modal.open && cmd !== "more") closeModal();
+  switch (cmd) {
+    case "go":
+      return go(id);
+    case "more":
+      return modal("Menu", sidebar(waitList().length, true), null, "drawer");
+    case "collapse":
+      collapsed = !collapsed;
+      return render();
+    case "closeModal":
+      return closeModal();
+    case "notifications":
+      return notifyPanel();
+    case "search":
+      return modal(
+        "Buscar no CRM",
+        searchBox("omni", "Buscar clientes, imóveis ou conversas...") +
+          '<div id="results">' +
+          results() +
+          "</div>",
+        null,
+        "searchmodal",
+      );
+    case "quick":
+      return modal("Acesso rápido", quick.map(shortcut).join(""));
+    case "demo":
+      return modal(
+        "Modo demonstração",
+        `<p>${demoText}</p><div class="actions">${button("Ver integrações", "go:integrations")}${button("Testar LIA", "go:lia", true, "spark")}</div>`,
+      );
+    case "profile":
+      return modal(
+        "Meu perfil",
+        `<div class="brandblock"><img alt="Rodrigo Amaral · Corretor de imóveis" src="logo-rodrigo-amaral.webp"><p>CRECI/MS 6256</p></div>${shortcut(["go:settings", "config", "Configurações"])}${shortcut(["demo", "eye", "Modo demonstração"])}`,
+      );
+    case "active":
+      go("leads");
+      leadStage = "active";
+      break;
+    case "stage":
+      go("leads");
+      leadStage = stages[+id];
+      break;
+    case "origin":
+      go("leads");
+      leadOrigin = id;
+      break;
+    case "pending":
+      go("inbox");
+      filter = "pending";
+      break;
+    case "upcoming":
+      go("calendar");
+      calView = "next";
+      break;
+    case "available":
+      go("properties");
+      available = true;
+      break;
+    case "open":
+      return openThread(id);
+    case "thread":
+      selected = id;
+      mobileChat = true;
+      simulate = false;
+      break;
+    case "backChat":
+      mobileChat = false;
+      break;
+    case "brief":
+      return modal(lead(id).name, detailsContent(lead(id)));
+    case "newLead":
+      return editLead();
+    case "laneLead":
+      return editLead(null, stages[id]);
+    case "editLead":
+      return editLead(id);
+    case "newSource":
+      return editSource();
+    case "editSource":
+      return editSource(id);
+    case "linkProperty":
+      return editProperty(undefined, id);
+    case "property":
+      return propertyInfo(id);
+    case "newProperty":
+      return editProperty();
+    case "editProperty":
+      return editProperty(id);
+    case "newIncoming":
+      return newIncoming(id);
+    case "sample":
+      newIncoming();
+      $("#f-name").value = "Cliente de teste";
+      $("#f-message").value =
+        "Quero comprar uma casa em Itapoá, com três quartos, até 600 mil. Vou financiar.";
+      return;
+    case "toggleLeadAI":
+      lead(id).ai = !lead(id).ai;
+      save();
+      toast(lead(id).ai ? "LIA ativada para esta conversa." : "Você assumiu esta conversa.");
+      break;
+    case "switch":
+      state[id] = !state[id];
+      save();
+      break;
+    case "suggest":
+      return suggest(id);
+    case "insert": {
+      let draft = drafts.get(draftId()) || {};
+      drafts.set(draftId(), {
+        ...draft,
+        text: [draft.text, listingText(prop(id))].filter(Boolean).join("\n\n"),
+        propertyId: id,
+      });
+      render();
+      $("#messageText").focus();
+      return;
+    }
+    case "compose":
+      simulate = id === "client";
+      render();
+      $("#messageText").focus();
+      return;
+    case "followupSettings":
+      return followupSettings();
+    case "draftFollowup":
+      return draftFollowup(id);
+    case "calendarSettings":
+      return calendarSettings();
+    case "newAppointment":
+      return newAppointment(id);
+    case "newAt":
+      return newAppointment(undefined, id);
+    case "reschedule":
+      return newAppointment(undefined, undefined, id);
+    case "visit":
+      return visit(id);
+    case "week":
+      calDate = datePlus(calDate, +id);
+      break;
+    case "openDay":
+      go("calendar");
+      calDate = id;
+      break;
+    case "day":
+      calDate = id;
+      break;
+    case "changeView":
+      calView = id;
+      break;
+    case "confirmVisit":
+      return setStatus(id, appointment(id).status === "Confirmada" ? "Realizada" : "Confirmada");
+    case "cancelVisit":
+      return modal(
+        "Cancelar esta visita?",
+        `<p>${esc(lead(appointment(id).leadId).name)} · ${displayDate(appointment(id).date)} às ${appointment(id).time}</p><div class="formactions">${button("Voltar", "visit:" + id)}${button("Cancelar visita", "cancelNow:" + id, true)}</div>`,
+      );
+    case "cancelNow":
+      return setStatus(id, "Cancelada");
+    case "connect": {
+      let [name, desc, steps] = channelDetails[id];
+      return modal(
+        name,
+        `<p>${desc}</p><ul>${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>${hint("Conexão pendente. Nunca inclua chaves de acesso nas anotações.")}`,
+      );
+    }
+    case "export": {
+      let a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
+      );
+      a.download = "rodrigo-amaral-crm-" + today() + ".json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      return;
+    }
+    case "left":
+    case "right":
+      return $(".kanban").scrollBy({
+        left: (cmd === "left" ? -1 : 1) * ($(".lane").offsetWidth + 14),
+        behavior: "smooth",
+      });
+  }
+  render();
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-action]");
+  if (b) {
+    e.preventDefault();
+    doAction(b.dataset.action);
+  }
+  if (e.target === $modal) closeModal();
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !$modal.open) {
+    e.preventDefault();
+    doAction("search");
+  }
+  if (e.key === "Enter" && !e.isComposing) {
+    if (e.target.id === "omni") $("#results button")?.click();
+    if (e.target.id === "messageText" && !e.shiftKey && matchMedia("(pointer:fine)").matches) send(e);
+  }
+});
+function cacheDraft() {
+  drafts.set(draftId(), {
+    ...drafts.get(draftId()),
+    text: $("#messageText").value,
+    channel: $("#sendChannel").value,
+  });
+}
+function move(id, stage) {
+  const l = lead(id);
+  if (!l || !stages.includes(stage)) return;
+  l.stage = stage;
+  save();
+  render();
+  if (!$modal.open) toast("Etapa atualizada.");
+}
+document.addEventListener("change", (e) => {
+  const el = e.target,
+    val = el.value;
+  if (el.dataset.stage) return move(el.dataset.stage, val);
+  switch (el.id) {
+    case "leadStage":
+      leadStage = val;
+      break;
+    case "leadIntent":
+      leadIntent = val;
+      break;
+    case "originFilter":
+      leadOrigin = val;
+      break;
+    case "pipelineIntent":
+      pipelineIntent = val;
+      break;
+    case "propFilter":
+      propFilter = val;
+      break;
+    case "available":
+      available = el.checked;
+      break;
+    case "calDate":
+      if (!val) return;
+      calDate = val;
+      break;
+    case "followFilter":
+      followFilter = val;
+      break;
+    case "filter":
+      filter = val;
+      break;
+    case "sendChannel":
+      return cacheDraft();
+    case "jump":
+      if (val)
+        $("#lane" + val).scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+      el.value = "";
+      return;
+    default:
+      return;
+  }
+  render();
+});
+document.addEventListener("input", (e) => {
+  let el = e.target,
+    key = el.id,
+    val = el.value;
+  if (key === "messageText") return cacheDraft();
+  if (key === "omni") {
+    $("#results").innerHTML = results(val);
+    return;
+  }
+  if (!["inboxSearch", "leadSearch", "propSearch"].includes(key)) return;
+  let pos = el.selectionStart;
+  if (key === "inboxSearch") query = val;
+  if (key === "leadSearch") searchLead = val;
+  if (key === "propSearch") searchProp = val;
+  render();
+  let next = $("#" + key);
+  next.focus({ preventScroll: true });
+  next.setSelectionRange(pos, pos);
+});
+document.addEventListener("dragstart", (e) => {
+  let c = e.target.closest("[data-drag]");
+  if (c) e.dataTransfer.setData("text/plain", c.dataset.drag);
+});
+document.addEventListener("dragover", (e) => {
+  let c = e.target.closest("[data-drop]");
+  if (c) {
+    e.preventDefault();
+    c.classList.add("dragover");
+  }
+});
+document.addEventListener("dragleave", (e) => {
+  e.target.closest("[data-drop]")?.classList.remove("dragover");
+});
+document.addEventListener("drop", (e) => {
+  let c = e.target.closest("[data-drop]");
+  if (c) {
+    e.preventDefault();
+    c.classList.remove("dragover");
+    move(e.dataTransfer.getData("text/plain"), c.dataset.drop);
+  }
+});
 render();
-})();
