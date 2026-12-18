@@ -917,6 +917,7 @@ function go(p) {
   calView = "week";
   render();
   window.scrollTo(0, 0);
+  if (real && p === "lia") loadBot();
 }
 function openThread(id, asClient = false) {
   closeModal();
@@ -1341,6 +1342,7 @@ function threadBody(l) {
       " · ",
     )}</small></button>${btnIcon("brief", "brief:" + l.id, "Ficha do cliente", "briefbtn")}${btnIcon("calendarPlus", "newAppointment:" + l.id, "Agendar visita")}</div>
   <div class="chatmode"><span>${icon(on ? "spark" : "hand")}${on ? (real ? "Robô respondendo" : "LIA ativa") : "Atendimento manual"}${real ? "" : " · Demo"}</span>${canToggle && l.consent !== "Não deseja" ? link(on ? "Assumir conversa" : real ? "Devolver ao robô" : "Ativar LIA", "toggleLeadAI:" + l.id, "") : ""}${pending(l) && !on ? link("Marcar resolvida", "resolve:" + l.id, "check") : ""}</div>
+  ${real && l.summary?.text && !on ? `<div class="botsummary"><b>${icon("spark")}${esc(l.summary.reason || "Resumo do robô")}${l.summary.mood && l.summary.mood !== "tranquilo" ? " · cliente " + esc(l.summary.mood) : ""}</b><p>${esc(l.summary.text)}</p></div>` : ""}
   <div class="history">${l.messages.map((msg) => `${separator(msg)}<article class="bubble ${msg.from === "client" ? "in" : msg.from === "lia" ? "lia" : ""}"><small>${chanIcon(msg.channel)}${msg.from === "client" ? esc(l.name.split(" ")[0]) : msg.from === "lia" ? robot : "Você"} · ${esc(channels[msg.channel])}${msg.note ? " · registro" : ""}</small><p>${esc(msg.text).replace(/\*([^*\n]+)\*/g, "<b>$1</b>")}</p>${msg.media && msg.media !== "location" ? link("Abrir arquivo", "media:" + msg.id, "eye") : ""}${msg.failed ? `<p class="failed">Não entregue: ${esc(msg.failed)}</p>` : ""}<time>${esc(msg.time)}${{ entregue: " ✓✓", lida: " ✓✓ lida", enviada: " ✓" }[msg.delivery] || ""}</time></article>`).join("") || empty("Este cliente ainda não tem mensagens.", button(real ? "Registrar contato" : "Simular entrada", "newIncoming:" + l.id))}</div>
   <form class="composer" id="composer"><div class="composebar"><div class="seg">${[
     ["agent", "Responder"],
@@ -1530,18 +1532,155 @@ function integrations() {
   );
 }
 const ATENDE = "https://cotidiana-atende.netlify.app/";
+const SECRETS = "https://supabase.com/dashboard/project/snfncyzisndrvlftiywy/functions/secrets";
+// Tela do robô: situação lida do servidor, edição ainda não salva e conversa de teste
+const bot = { info: null, error: "", draft: null, chat: [], typing: false, busy: false, device: null, text: "" };
+const botConfig = () => ({
+  ativo: true,
+  nome: "LIA",
+  corretor: "Rodrigo Amaral",
+  conhecimento: "",
+  limite_diario: 300,
+  ...(cloud.company.config?.ia || {}),
+  ...(bot.draft || {}),
+});
+async function loadBot() {
+  bot.error = "";
+  try {
+    bot.info = await cloud.robot("situacao");
+    bot.device = await cloud.alertsDevice().catch(() => null);
+  } catch (e) {
+    bot.error = e.message;
+  }
+  if (page === "lia") refresh();
+}
+function robotStatus() {
+  const i = bot.info;
+  if (!i)
+    return `<section class="card panel">${head("Inteligência artificial")}<p>${esc(bot.error || "Verificando...")}</p>${bot.error ? `<div class="actions">${button("Tentar de novo", "botReload", true)}</div>` : ""}</section>`;
+  const on = botConfig().ativo,
+    month = nowDate().slice(0, 7),
+    use = i.uso.filter((u) => u.dia.startsWith(month)),
+    total = (k) => use.reduce((n, u) => n + Number(u[k] || 0), 0),
+    // Preço do Claude Haiku 5.5 por milhão de tokens: US$ 0,10 lidos e US$ 0,50 escritos
+    cost = /haiku-5-5/.test(i.modelo) ? (total("tokens_entrada") * 0.1 + total("tokens_saida") * 0.5) / 1e6 : null,
+    state_ = !i.chave
+      ? ["Falta a chave", "amber"]
+      : i.chave_aceita === false
+        ? ["Chave recusada", "red"]
+        : on
+          ? ["Ligada", "green"]
+          : ["Desligada", "amber"];
+  const keySteps =
+    !i.chave || i.chave_aceita === false
+      ? `<p>${i.chave ? "A chave não foi aceita pela Anthropic. Crie outra e cole no lugar." : "Enquanto a chave não é colada, o robô segue o roteiro de botões."}</p><ol class="steps"><li>${sourceLink("https://platform.claude.com/settings/billing", "Coloque crédito na Anthropic ↗")} (mínimo de US$ 5)</li><li>${sourceLink("https://platform.claude.com/settings/keys", "Crie a chave ↗")} e copie</li><li>${sourceLink(SECRETS, "Cole no Supabase ↗")} com o nome <b>ANTHROPIC_API_KEY</b></li></ol>`
+      : "";
+  const audio = i.audio
+    ? ""
+    : `<p>Para ouvir áudios, ${sourceLink("https://console.groq.com/keys", "crie uma chave na Groq ↗")} e ${sourceLink(SECRETS, "cole no Supabase ↗")} com o nome <b>GROQ_API_KEY</b>. Sem ela, o robô pede para o cliente escrever.</p>`;
+  return `<section class="card panel">${head("Inteligência artificial", pill(...state_))}${keySteps}${facts([
+    ["Texto, fotos e PDF", i.chave && i.chave_aceita !== false ? "Entende" : "Falta a chave"],
+    ["Áudio", i.audio ? "Entende" : "Falta a chave"],
+    ["Respostas no mês", String(total("respostas"))],
+    ...(cost === null ? [] : [["Gasto estimado no mês", "US$ " + cost.toFixed(2).replace(".", ",")]]),
+  ])}${audio}<div class="actions">${button("Conferir de novo", "botReload", !i.chave)}</div></section>`;
+}
+function robotTest() {
+  const ready = bot.info?.chave && bot.info.chave_aceita !== false;
+  return `<section class="card panel">${head("Testar conversa", bot.chat.length ? link("Limpar", "botClear", "undo") : "")}<p class="sub">Escreva como se fosse um cliente. Nada é enviado nem gravado.</p>
+  <div class="history bottest" id="botHistory">${
+    bot.chat
+      .map((m) =>
+        m.de === "acao"
+          ? `<p class="botnote">${icon("check")}${esc(m.texto)}</p>`
+          : `<article class="bubble ${m.de === "robo" ? "lia" : "in"}"><p>${esc(m.texto).replace(/\*([^*\n]+)\*/g, "<b>$1</b>")}</p></article>`,
+      )
+      .join("") || `<p class="botnote">Exemplo: “Como faço pra financiar esse imóvel?”</p>`
+  }${bot.typing ? '<p class="botnote" role="status">digitando...</p>' : ""}</div>
+  <form id="botTest" class="writebox"><textarea id="botText" rows="2" maxlength="2000" aria-label="Mensagem de teste" placeholder="${ready ? "Escreva como cliente..." : "Disponível depois de colar a chave"}" ${ready ? "" : "disabled"}>${esc(bot.text)}</textarea><button type="submit" class="send" title="Testar" aria-label="Testar" ${ready && !bot.typing ? "" : "disabled"}>${icon("send")}</button></form></section>`;
+}
+function robotForm() {
+  const c = botConfig();
+  return `<section class="card panel">${head("Como ele atende")}<div class="option"><div><h3>Responder com inteligência artificial</h3><p>Desligado, o robô volta ao roteiro de botões.</p></div><button role="switch" aria-checked="${c.ativo}" aria-label="Responder com inteligência artificial" class="switch" data-action="botToggle"></button></div>
+  <form id="botForm"><div class="form-grid"><div class="field"><label for="bot-nome">Nome da assistente</label><input id="bot-nome" maxlength="30" value="${esc(c.nome)}"></div><div class="field"><label for="bot-limite">Máximo de respostas por dia</label><input id="bot-limite" type="number" min="10" max="2000" value="${esc(String(c.limite_diario))}"></div>
+  <div class="field full"><label for="bot-conhecimento">O que ele precisa saber</label><textarea id="bot-conhecimento" rows="9" maxlength="6000" placeholder="${esc("Bairros e cidades em que você atende\nHorário de atendimento\nDocumentos para alugar e para financiar\nBancos com que trabalha\nSe aceita troca, pets ou fiador")}">${esc(c.conhecimento)}</textarea><small class="sub">Preço, fotos e características ele já lê no seu catálogo.</small></div></div>
+  <div class="formactions"><button class="btn primary" type="submit" ${bot.busy ? "disabled" : ""}>Salvar</button></div></form></section>`;
+}
+function robotAlerts() {
+  const on = !!bot.device;
+  const body = !cloud.alertsSupported()
+    ? "<p>Este navegador não recebe avisos. No Android, abra o CRM no Chrome.</p>"
+    : `<p>Receba um aviso quando um cliente pedir você, ficar irritado, marcar visita ou escrever enquanto espera.</p><div class="actions">${on ? button("Enviar aviso de teste", "alertsTest", true) + button("Desligar neste aparelho", "alertsOff") : button("Ligar neste aparelho", "alertsOn", true)}</div>`;
+  return `<section class="card panel">${head("Avisos no celular", pill(on ? "Ligados" : "Desligados", on ? "green" : "amber"))}${body}</section>`;
+}
+async function testBot(e) {
+  e.preventDefault();
+  const text = $("#botText").value.trim();
+  if (!text || bot.typing) return;
+  bot.chat.push({ de: "cliente", texto: text });
+  bot.text = "";
+  bot.typing = true;
+  refresh();
+  try {
+    const r = await cloud.robot("simular", {
+      mensagens: bot.chat.filter((m) => m.de !== "acao"),
+      ia: botConfig(),
+    });
+    bot.chat.push(
+      ...r.acoes.map((texto) => ({ de: "acao", texto })),
+      ...r.textos.map((texto) => ({ de: "robo", texto })),
+    );
+  } catch (error) {
+    bot.chat.pop();
+    bot.text = text;
+    toast(error.message);
+  }
+  bot.typing = false;
+  if (page === "lia") refresh();
+}
+async function saveBot(e) {
+  e?.preventDefault();
+  const draft = bot.draft;
+  bot.busy = true;
+  try {
+    await cloud.saveRobot(botConfig());
+    if (bot.draft === draft) bot.draft = null;
+    toast("Robô atualizado.");
+  } catch (error) {
+    toast(error.message);
+  }
+  bot.busy = false;
+  if (page === "lia") refresh();
+}
+async function alerts(run, done) {
+  try {
+    await run();
+    if (done) toast(done);
+  } catch (e) {
+    toast(e.message);
+  }
+  bot.device = await cloud.alertsDevice().catch(() => null);
+  if (page === "lia") refresh();
+}
+// Abre a conversa indicada por um aviso do celular
+function openFromAlert(id) {
+  if (!real || !lead(id)) return;
+  closeModal();
+  go("inbox");
+  openThread(id);
+}
 function lia() {
   if (real) {
     const chats = state.leads.filter((l) => l.chatId),
       waiting = chats.filter((l) => l.handoff).length;
     return (
-      title("Robô do WhatsApp", "Faz a triagem e passa o cliente pronto para você.") +
-      `<div class="two"><section class="card panel">${head("Agora", pill(cloud.channel ? "Ligado" : "Sem número", cloud.channel ? "green" : "amber"))}${facts([
+      title("Robô do WhatsApp", "Conversa com o cliente e passa para você na hora certa.") +
+      `<div class="two">${robotStatus()}<section class="card panel">${head("Agora", pill(cloud.channel ? "Número ligado" : "Sem número", cloud.channel ? "green" : "amber"))}${facts([
         ["Com o robô", String(chats.filter((l) => l.ai).length)],
         ["Esperando você", String(waiting)],
         ["Com você", String(chats.filter((l) => l.chatStatus === "humano").length)],
-      ])}<div class="actions">${button("Ver pendentes", "pending", true, "messages")}</div></section>
-  <section class="card panel">${head("Roteiro e número")}<p>As perguntas do robô, as respostas rápidas e o número conectado ficam no Cotidiana Atende, com o mesmo login.</p><div class="actions">${sourceLink(ATENDE, "Abrir Cotidiana Atende ↗")}</div></section></div>`
+      ])}<div class="actions">${button("Ver pendentes", "pending", true, "messages")}${sourceLink(ATENDE, "Número e roteiro fixo ↗")}</div></section></div>
+  <div class="two">${robotTest()}${robotForm()}</div>${robotAlerts()}`
     );
   }
   return (
@@ -1660,6 +1799,11 @@ function render() {
     $(".history").scrollTop = $(".history").scrollHeight;
     $(".threadlist").scrollTop = threadPosition || 0;
   }
+  if ($("#botForm")) {
+    $("#botForm").onsubmit = saveBot;
+    $("#botTest").onsubmit = testBot;
+    $("#botHistory").scrollTop = $("#botHistory").scrollHeight;
+  }
 }
 function setStatus(id, status) {
   let a = appointment(id);
@@ -1750,6 +1894,25 @@ function doAction(action) {
       return render();
     case "signOut":
       return cloud.signOut().catch((e) => toast(e.message));
+    case "botReload":
+      bot.info = null;
+      loadBot();
+      break;
+    case "botClear":
+      bot.chat = [];
+      break;
+    case "botToggle":
+      bot.draft = { ...bot.draft, ativo: !botConfig().ativo };
+      render();
+      return saveBot();
+    case "alertsOn":
+      return alerts(() => cloud.alertsOn(bot.info?.avisos_chave || ""), "Avisos ligados neste aparelho.");
+    case "alertsOff":
+      return alerts(cloud.alertsOff, "Avisos desligados neste aparelho.");
+    case "alertsTest":
+      return alerts(async () => {
+        if (!(await cloud.robot("aviso_testar")).enviados) throw new Error("O aviso não saiu. Desligue e ligue de novo.");
+      }, "Aviso enviado.");
     case "askRemove":
       return askRemove(id, extra);
     case "removeNow":
@@ -1949,6 +2112,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.isComposing) {
     if (e.target.id === "omni") $("#results button")?.click();
     if (e.target.id === "messageText" && !e.shiftKey && matchMedia("(pointer:fine)").matches) send(e);
+    if (e.target.id === "botText" && !e.shiftKey && matchMedia("(pointer:fine)").matches) testBot(e);
   }
 });
 function cacheDraft() {
@@ -2018,6 +2182,11 @@ document.addEventListener("input", (e) => {
     key = el.id,
     val = el.value;
   if (key === "messageText") return cacheDraft();
+  if (key === "botText") return (bot.text = val);
+  if (key.startsWith("bot-")) {
+    const name = { nome: "nome", limite: "limite_diario", conhecimento: "conhecimento" }[key.slice(4)];
+    return (bot.draft = { ...bot.draft, [name]: val });
+  }
   if (key === "omni") {
     $("#results").innerHTML = results(val);
     return;
@@ -2194,6 +2363,14 @@ async function openCompany() {
   selected = recent()[0]?.id;
   calDate = nowDate();
   go("dashboard");
+  const url = new URL(location.href),
+    wanted = url.searchParams.get("cliente");
+  if (wanted) {
+    url.searchParams.delete("cliente");
+    history.replaceState(null, "", url);
+    openFromAlert(wanted);
+  }
+  navigator.serviceWorker?.addEventListener("message", (e) => openFromAlert(e.data?.cliente));
 }
 async function boot() {
   let demo = !cloud.configured;

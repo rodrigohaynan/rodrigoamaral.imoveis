@@ -599,6 +599,41 @@ const copyPhoto = async (url) =>
       "Não consegui copiar a foto.",
     )
   ).url;
+// Atendente com IA: função robo-ia
+const robot = (acao, extra = {}) =>
+  call(
+    "robo-ia",
+    { body: { acao, empresa_id: company.id, ...extra } },
+    "Não consegui falar com o robô. Confira a internet.",
+  );
+async function saveRobot(ia) {
+  company.config = { ...(company.config || {}), ia: (await robot("salvar", { ia })).ia };
+}
+// Avisos no celular (Web Push), ligados aparelho por aparelho
+const alertsSupported = () =>
+  "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function alertsDevice() {
+  if (!alertsSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return (await reg?.pushManager.getSubscription()) || null;
+}
+async function alertsOn(key) {
+  if ((await Notification.requestPermission()) !== "granted")
+    throw new Error("As notificações estão bloqueadas. Libere nas configurações do site no navegador.");
+  await navigator.serviceWorker.register("sw.js");
+  const reg = await navigator.serviceWorker.ready;
+  const bytes = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const device =
+    (await reg.pushManager.getSubscription()) ||
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
+  await robot("aviso_ligar", { aparelho: device.toJSON() });
+}
+async function alertsOff() {
+  const device = await alertsDevice();
+  if (!device) return;
+  await robot("aviso_desligar", { endpoint: device.endpoint });
+  await device.unsubscribe();
+}
 const ownPhoto = (url) => url.startsWith(`${SUPABASE_URL}/storage/`);
 const nextCode = () =>
   String(Math.max(0, ...state.properties.map((p) => parseInt(p.code) || 0)) + 1);
@@ -632,6 +667,7 @@ async function signIn(email, password) {
 async function signOut() {
   if (dirty.size && !(await push())) throw new Error("Há alterações não salvas. Confira a internet.");
   ready = false;
+  await alertsOff().catch(() => {}); // aparelho sem login não recebe mais avisos
   await sb.auth.signOut({ scope: "local" });
   location.reload();
 }
@@ -642,7 +678,7 @@ async function start() {
   account = auth.user.email;
   const { data, error } = await sb
     .from("membros")
-    .select("papel, empresas(id, nome, segmento)")
+    .select("papel, empresas(id, nome, segmento, config)")
     .eq("user_id", auth.user.id);
   if (error) throw new Error(friendly(error, "Não consegui abrir sua empresa."));
   const list = data.map((m) => m.empresas).filter((e) => e?.segmento === "imobiliario");
@@ -688,6 +724,12 @@ export default {
   copyPhoto,
   ownPhoto,
   nextCode,
+  robot,
+  saveRobot,
+  alertsSupported,
+  alertsDevice,
+  alertsOn,
+  alertsOff,
   get company() {
     return company;
   },

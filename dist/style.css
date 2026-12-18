@@ -3281,3 +3281,77 @@ body:has(dialog[open]) {
 #modal textarea {
   width: 100%;
 }
+
+/* Robô com IA */
+.steps {
+  margin: 10px 0 14px;
+  padding-left: 20px;
+  line-height: 1.9;
+}
+.steps a.btn,
+.panel p > a.btn {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--green);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#botForm {
+  margin-top: 16px;
+}
+.panel > p + .actions {
+  margin-top: 14px;
+}
+.bottest {
+  flex: none;
+  min-height: 130px;
+  max-height: 360px;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.botnote {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.botnote .icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
+}
+.two + .two,
+.two + .card {
+  margin-top: var(--gap);
+}
+.botsummary {
+  padding: 10px 16px;
+  background: #fdf6e3;
+  border-bottom: 1px solid #efe0b4;
+  color: #5c4710;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.botsummary b {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.botsummary p {
+  margin: 2px 0 0;
+  color: inherit;
+}
+.botsummary .icon {
+  width: 15px;
+  height: 15px;
+}
