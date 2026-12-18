@@ -110,4 +110,8 @@ const falso = async (url) => {
 const im = await lerImovon(new URL(`https://imovon.com.br/imovel/casa-${compacta(uuid)}`), falso);
 assert.deepEqual([im.ficha.type, im.ficha.price, im.ficha.beds, im.ficha.area], ["Sobrado", 700000, 3, 180]);
 assert.equal(im.fotos[0], "https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/property-photos/u/a%201.jpg");
+const { fichaDoImovon } = await import(resolve(pasta + "imovon.js"));
+const suite = (title) => fichaDoImovon({ title, property: { bedrooms: 1, suites: 1 } }, "https://x").ficha.beds;
+assert.equal(suite("Casa 2 quartos (1 suíte)"), 2);
+assert.equal(suite("Casa no Centro"), 1);
 console.log("Anúncio do IMOVON lido com a capa primeiro");

@@ -1,6 +1,6 @@
 // IMOVON (sistema da própria Cotidiana): consulta o anúncio publicado na API pública,
 // a mesma que a página do anúncio usa no navegador do visitante.
-import { cleanDescription } from "./extrair.js";
+import { cleanDescription, extrairTexto } from "./extrair.js";
 import { abrir, ErroImportacao, lerCorpo } from "./rede.js";
 
 const SITE = "https://imovon.com.br";
@@ -55,6 +55,9 @@ export function fichaDoImovon(a, base) {
     ? "Kitnet"
     : { Casa: "Casa", Apartamento: "Apartamento", Terreno: "Terreno", Comercial: "Comercial", Rural: "Rural" }[p.property_type] ?? "Casa";
   const intent = /alugue/.test(a.purpose) ? "Locação anual" : /temporada|diaria/.test(a.purpose) ? "Temporada" : "Comprar";
+  // Há anúncios com a suíte fora da conta de quartos: confere com o título e a descrição
+  const citados = extrairTexto(`${a.title}\n${a.description ?? ""}`).beds;
+  const quartos = Number(p.bedrooms) || 0;
   const reais = (v) => `R$ ${Math.round(Number(v)).toLocaleString("pt-BR")}`;
   const extras = [
     p.suites && `${p.suites} ${p.suites === 1 ? "suíte" : "suítes"}`,
@@ -78,7 +81,7 @@ export function fichaDoImovon(a, base) {
       price: Math.round(Number(a.price) || 0),
       city: p.city ?? "",
       neighborhood: p.neighborhood ?? "",
-      beds: Number(p.bedrooms) || 0,
+      beds: citados && citados === quartos + (Number(p.suites) || 0) ? citados : quartos,
       baths: Number(p.bathrooms) || 0,
       area: Math.round(Number(p.built_area) || Number(p.total_area) || 0),
       notes: [cleanDescription(a.description), extras, taxas].filter(Boolean).join("\n\n"),
