@@ -1101,8 +1101,10 @@ const isPending = (l) =>
     !(l.doneAt && l.doneAt >= (l.messages.at(-1).at || "")));
 function waLink(phone, text = "") {
   let digits = String(phone || "").replace(/\D/g, "").replace(/^0+/, "");
-  if (digits.length === 10 || digits.length === 11) digits = "55" + digits;
-  if (digits.length < 12 || digits.length > 15) return "";
+  // Com "+" o código do país já veio (ex.: número de teste da Meta, +1 555...)
+  const country = String(phone || "").trim().startsWith("+");
+  if (!country && (digits.length === 10 || digits.length === 11)) digits = "55" + digits;
+  if (digits.length < (country ? 8 : 12) || digits.length > 15) return "";
   return "https://wa.me/" + digits + (text ? "?text=" + encodeURIComponent(text) : "");
 }
 setupState();

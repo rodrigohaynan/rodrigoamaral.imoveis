@@ -152,3 +152,4 @@ assert.equal(back.messages.at(-1).from, "client");
 console.log("Quem pediu para sair e voltou aparece como pendente, sem resposta automática");
 assert.equal(c.waLink("(67) 99313-1112", "Oi"), "https://wa.me/5567993131112?text=Oi");
 assert.equal(c.waLink("123"), "");
+assert.equal(c.waLink("+1 555-187-8777"), "https://wa.me/15551878777");
