@@ -84,3 +84,9 @@ node tests/fluxos.mjs && node tests/nuvem.mjs && node tests/importar.mjs
 | `supabase/crm.sql` | Tabelas e regras de acesso do CRM |
 
 Os recursos visuais e as licenças estão em [VISUAL.md](VISUAL.md).
+
+## Robô com IA
+
+A página **Robô do WhatsApp** usa a função `robo-ia` do repositório Coti: mostra se a chave está ligada, o
+gasto estimado, permite testar a conversa sem enviar nada, define o que o robô precisa saber e liga os avisos
+no celular (`dist/sw.js`). A chave `ANTHROPIC_API_KEY` fica só nos segredos do Supabase.
