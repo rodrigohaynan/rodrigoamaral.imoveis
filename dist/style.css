@@ -3355,3 +3355,7 @@ body:has(dialog[open]) {
   width: 15px;
   height: 15px;
 }
+.pill.red {
+  background: #fde7e7;
+  color: #a32020;
+}

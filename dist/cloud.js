@@ -282,7 +282,7 @@ async function load() {
       all(() => from("imoveis").order("id")),
       all(() => from("crm_visitas").order("id")),
       sb.from("crm_config").select("dados").eq("empresa_id", company.id).maybeSingle(),
-      from("canais_whatsapp", "id,nome,numero_exibicao,ativo"),
+      from("canais_whatsapp", "id,nome,numero_exibicao,ativo,phone_number_id,waba_id"),
     ]);
   for (const r of [recentMsgs, config, numbers]) if (r.error) throw r.error;
   channel = numbers.data.find((c) => c.ativo) || null;
@@ -609,6 +609,20 @@ const robot = (acao, extra = {}) =>
 async function saveRobot(ia) {
   company.config = { ...(company.config || {}), ia: (await robot("salvar", { ia })).ia };
 }
+// Novo acesso da Meta para o mesmo número
+const renewNumber = (token) =>
+  call(
+    "configurar-canal",
+    {
+      body: {
+        empresa_id: company.id,
+        phone_number_id: channel.phone_number_id,
+        waba_id: channel.waba_id,
+        access_token: token,
+      },
+    },
+    "Não consegui conectar o número. Confira a internet.",
+  );
 // Avisos no celular (Web Push), ligados aparelho por aparelho
 const alertsSupported = () =>
   "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -726,6 +740,7 @@ export default {
   nextCode,
   robot,
   saveRobot,
+  renewNumber,
   alertsSupported,
   alertsDevice,
   alertsOn,

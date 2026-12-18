@@ -1533,8 +1533,9 @@ function integrations() {
 }
 const ATENDE = "https://cotidiana-atende.netlify.app/";
 const SECRETS = "https://supabase.com/dashboard/project/snfncyzisndrvlftiywy/functions/secrets";
+const META = "https://developers.facebook.com/apps/1748894209909637/whatsapp-business/wa-dev-console/";
 // Tela do robô: situação lida do servidor, edição ainda não salva e conversa de teste
-const bot = { info: null, error: "", draft: null, chat: [], typing: false, busy: false, device: null, text: "" };
+const bot = { info: null, error: "", draft: null, chat: [], typing: false, busy: false, device: null, text: "", token: "" };
 const botConfig = () => ({
   ativo: true,
   nome: "LIA",
@@ -1584,6 +1585,39 @@ function robotStatus() {
     ["Respostas no mês", String(total("respostas"))],
     ...(cost === null ? [] : [["Gasto estimado no mês", "US$ " + cost.toFixed(2).replace(".", ",")]]),
   ])}${audio}<div class="actions">${button("Conferir de novo", "botReload", !i.chave)}</div></section>`;
+}
+const numberRefused = () => bot.info?.numero?.ok === false;
+const numberPill = () =>
+  !cloud.channel
+    ? pill("Sem número", "amber")
+    : numberRefused()
+      ? pill("Sem acesso da Meta", "red")
+      : pill("Número ligado", "green");
+function numberForm() {
+  if (!cloud.channel || !numberRefused()) return "";
+  return `<p>A Meta parou de aceitar o acesso do número ${esc(cloud.channel.numero_exibicao || "")}. As mensagens chegam, mas nenhuma resposta sai.</p><ol class="steps"><li>${sourceLink(META, "Gere um novo token na Meta ↗")}</li><li>Cole abaixo e toque em Conectar</li></ol>
+  <form id="numberForm"><div class="field"><label for="metaToken">Novo token da Meta</label><input id="metaToken" type="password" autocomplete="off" required value="${esc(bot.token)}"></div><div class="formactions"><button class="btn primary" type="submit" ${bot.busy ? "disabled" : ""}>Conectar</button></div></form>`;
+}
+async function renewNumber(e) {
+  e.preventDefault();
+  const token = bot.token.trim();
+  if (!token || bot.busy) return;
+  bot.busy = true;
+  refresh();
+  try {
+    const r = await cloud.renewNumber(token);
+    bot.token = "";
+    toast(
+      r.token_expira_em
+        ? `Número conectado até ${new Date(r.token_expira_em).toLocaleDateString("pt-BR")}.`
+        : "Número conectado.",
+    );
+    await loadBot();
+  } catch (error) {
+    toast(error.message);
+  }
+  bot.busy = false;
+  if (page === "lia") refresh();
 }
 function robotTest() {
   const ready = bot.info?.chave && bot.info.chave_aceita !== false;
@@ -1675,7 +1709,7 @@ function lia() {
       waiting = chats.filter((l) => l.handoff).length;
     return (
       title("Robô do WhatsApp", "Conversa com o cliente e passa para você na hora certa.") +
-      `<div class="two">${robotStatus()}<section class="card panel">${head("Agora", pill(cloud.channel ? "Número ligado" : "Sem número", cloud.channel ? "green" : "amber"))}${facts([
+      `<div class="two">${robotStatus()}<section class="card panel">${head("Agora", numberPill())}${numberForm()}${facts([
         ["Com o robô", String(chats.filter((l) => l.ai).length)],
         ["Esperando você", String(waiting)],
         ["Com você", String(chats.filter((l) => l.chatStatus === "humano").length)],
@@ -1802,6 +1836,7 @@ function render() {
   if ($("#botForm")) {
     $("#botForm").onsubmit = saveBot;
     $("#botTest").onsubmit = testBot;
+    if ($("#numberForm")) $("#numberForm").onsubmit = renewNumber;
     $("#botHistory").scrollTop = $("#botHistory").scrollHeight;
   }
 }
@@ -2182,6 +2217,7 @@ document.addEventListener("input", (e) => {
     key = el.id,
     val = el.value;
   if (key === "messageText") return cacheDraft();
+  if (key === "metaToken") return (bot.token = val);
   if (key === "botText") return (bot.text = val);
   if (key.startsWith("bot-")) {
     const name = { nome: "nome", limite: "limite_diario", conhecimento: "conhecimento" }[key.slice(4)];
