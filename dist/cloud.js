@@ -633,10 +633,11 @@ const renewNumber = (token) =>
     },
     "Não consegui conectar o número. Confira a internet.",
   );
-async function connectInsta(token) {
-  const { usuario } = await robot("instagram_conectar", { token });
-  await pull();
-  return usuario;
+// Devolve { usuario } ou { escolher: [...] } quando o token alcança mais de uma conta
+async function connectInsta(token, usuario) {
+  const r = await robot("instagram_conectar", { token, usuario });
+  if (r.usuario) await pull();
+  return r;
 }
 async function disconnectInsta() {
   await robot("instagram_desconectar");

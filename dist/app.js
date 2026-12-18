@@ -1532,11 +1532,12 @@ function integrations() {
       .join("")}</div>`
   );
 }
+const ROLES = "https://developers.facebook.com/apps/1748894209909637/roles/roles/";
 const USE_CASES = "https://developers.facebook.com/apps/1748894209909637/use_cases/";
 function instaCard() {
   const c = cloud.insta,
     ok = c && !c.erro;
-  const steps = `<ol class="steps"><li>No Instagram: <b>Configurações → Mensagens → Ferramentas conectadas</b> e ligue “Permitir acesso às mensagens”</li><li>${sourceLink(USE_CASES, "Abra seu app na Meta ↗")}, adicione o caso de uso do <b>Instagram</b> e entre em “Configuração da API com login do Instagram”</li><li>Em “Gerar tokens de acesso”, adicione sua conta, gere o token e copie</li><li>Cole abaixo e toque em Conectar</li></ol>
+  const steps = `<ol class="steps"><li>No app do Instagram: <b>Configurações → Mensagens → Ferramentas conectadas</b> e ligue “Permitir acesso às mensagens”</li><li>${sourceLink(ROLES, "Abra as Funções do app ↗")} e adicione sua conta como <b>Testador do Instagram</b></li><li>${sourceLink("https://www.instagram.com/accounts/manage_access/", "Aceite o convite no Instagram ↗")}, em “Convites para testador”</li><li>${sourceLink(USE_CASES, "Volte ao caso de uso do Instagram ↗")}, abra “Gerar tokens de acesso”, adicione a conta e copie o token</li><li>Cole abaixo e toque em Conectar</li></ol>
   <form id="instaForm"><div class="field"><label for="igToken">Token do Instagram</label><input id="igToken" type="password" autocomplete="off" required value="${esc(bot.igToken)}"></div><div class="formactions"><button class="btn primary" type="submit" ${bot.busy ? "disabled" : ""}>${bot.busy ? "Conectando..." : "Conectar"}</button></div></form>`;
   const robot = botConfig().instagram === true;
   return `<article class="card panel provider"><div class="section-head">${chanIcon("instagram")}${pill(ok ? "Conectado" : c ? "Sem acesso" : "Pendente", ok ? "green" : c ? "red" : "amber")}</div><h2>Instagram Direct</h2>${
@@ -1545,16 +1546,23 @@ function instaCard() {
       : `<p>${c ? "O Instagram parou de aceitar o acesso. Gere um novo token e conecte de novo." : "Receba e responda as mensagens do Direct dentro do CRM."}</p>${steps}`
   }</article>`;
 }
-async function connectInsta(e) {
-  e.preventDefault();
+async function connectInsta(e, account) {
+  e?.preventDefault();
   const token = bot.igToken.trim();
   if (!token || bot.busy) return;
   bot.busy = true;
   refresh();
   try {
-    const user = await cloud.connectInsta(token);
-    bot.igToken = "";
-    toast(`@${user} conectado.`);
+    const r = await cloud.connectInsta(token, account);
+    if (r.escolher)
+      modal(
+        "Qual Instagram conectar?",
+        `<div class="actions">${r.escolher.map((u) => button("@" + u, "instaPick:" + u)).join("")}</div>`,
+      );
+    else {
+      bot.igToken = "";
+      toast(`@${r.usuario} conectado.`);
+    }
   } catch (error) {
     toast(error.message);
   }
@@ -1975,6 +1983,9 @@ function doAction(action) {
       bot.draft = { ...bot.draft, instagram: !botConfig().instagram };
       render();
       return saveBot();
+    case "instaPick":
+      closeModal();
+      return connectInsta(null, id);
     case "instaOff":
       return modal(
         "Desconectar o Instagram?",
