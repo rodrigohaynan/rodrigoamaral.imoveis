@@ -1,39 +1,65 @@
-# Rodrigo Amaral | CRM Imobiliário Inteligente
+# Rodrigo Amaral | CRM Imobiliário
 
-[Versão de demonstração no Netlify](https://rodrigoamaral-imoveis.netlify.app/)
+CRM de atendimento, funil, imóveis e agenda de visitas, para celular e computador.
+[Abrir o site](https://rodrigoamaral-imoveis.netlify.app/)
 
-O painel destaca conversas pendentes, agenda, funil e imóveis disponíveis. A busca global aceita nomes, telefones, trechos de conversa, imóveis e bairros. Use Ctrl + K no computador ou a lupa no celular.
+O mesmo site funciona de dois jeitos:
 
-## Primeiro teste
+| | Demonstração | Modo real |
+|---|---|---|
+| Quando | Sem as variáveis do Supabase | Com as variáveis definidas no Netlify |
+| Acesso | Aberto | Login e senha (o mesmo do Cotidiana Atende) |
+| Dados | Fictícios, só no navegador | No banco, separados por empresa |
+| WhatsApp | Simulado | Conversas do robô ao vivo; resposta pelo CRM ou pelo seu WhatsApp |
 
-1. Em **Assistente LIA**, escolha **Testar agora**. No celular, abra **Mais** para encontrar a assistente.
-2. Confira o texto de exemplo e pressione **Simular recebimento**. Abra a ficha e confira o que a assistente identificou.
-3. Na mesma conversa, escolha **Simular cliente**, troque para Instagram Direct e escreva “Quero visitar o primeiro sábado de manhã. É para morar.”. Escolha um dos números oferecidos.
-4. Confira o compromisso em **Agenda → Agendadas**. A visita fica pendente de confirmação do corretor. O botão de cópia abre o Google Agenda com os dados para revisão.
-5. Para receber outra mensagem do mesmo cliente em um canal diferente, selecione o cadastro existente em **Simular entrada**. Essa associação é manual. O sistema não une pessoas só pelo nome.
+## Como o modo real funciona
 
-## Alcance desta versão
+O CRM usa o mesmo banco do [Cotidiana Atende](https://github.com/rodrigohaynan/coti). O robô de
+lá recebe as mensagens e faz a triagem; aqui ficam ficha, funil, agenda, retornos e catálogo.
 
-O aplicativo é uma demonstração pública com dados fictícios. As edições ficam no navegador e no endereço em que foram feitas. A versão anterior continua usando a mesma chave de armazenamento. Para obter uma cópia, abra **Configurações → Exportar dados em JSON**. A limpeza dos dados do navegador pode apagar os cadastros. Não insira dados pessoais reais ou credenciais.
+- Quem chama no WhatsApp do robô vira cliente no CRM, com a ficha preenchida pelas respostas.
+  CPF, renda e nascimento não são copiados.
+- **Responder** segue o melhor caminho: pelo número do robô, se a janela de 24 horas da Meta
+  estiver aberta; senão, abre o seu WhatsApp com o texto pronto e registra no histórico.
+- **Registrar contato** serve para Instagram, Facebook, e-mail e ligação: cole o que o cliente
+  disse e o CRM extrai cidade, valor, quartos, tipo e finalidade.
+- Imóveis cadastrados no CRM ficam disponíveis para o robô pelo código ("cód. 102").
+- Excluir um cliente do WhatsApp apaga também as conversas dele no Cotidiana Atende.
 
-A LIA usa regras locais de português, pode interpretar mensagens de forma incompleta e não envia respostas a clientes. A opção de atendimento manual interrompe as respostas automáticas da conversa. O agendamento consulta o calendário interno. A cópia para Google Agenda é manual e não sincroniza mudanças futuras.
+## Ativar o modo real
 
-Em **Fontes de imóveis**, Imovon, InfoImóveis, Newhous e o perfil profissional no Instagram são referências para vinculação manual por URL. Marque a data da conferência e o estado do imóvel. A simulação só recomenda um imóvel externo se a fonte estiver ativa e a disponibilidade tiver sido conferida nos últimos sete dias. As fotos de exemplo não representam anúncios verificados.
+1. No [SQL Editor do Supabase](https://supabase.com/dashboard/project/snfncyzisndrvlftiywy/sql/new),
+   cole o conteúdo de [supabase/crm.sql](supabase/crm.sql) e execute. Só acrescenta tabelas.
+2. Nas [variáveis do Netlify](https://app.netlify.com/projects/rodrigoamaral-imoveis/configuration/env),
+   crie `SUPABASE_URL` e `SUPABASE_ANON_KEY` com os mesmos valores do site `cotidiana-atende`.
+   Use a chave pública; o build recusa a chave secreta.
+3. Publique de novo e entre com o login do Cotidiana Atende.
 
-O uso operacional requer autenticação, banco de dados separado por usuário, credenciais no servidor, integrações autorizadas dos canais, sincronização de calendários, validação dos catálogos e um provedor de IA. O painel **Integrações** lista as pendências.
+Para voltar à demonstração, remova as duas variáveis e publique.
+
+## Limites atuais
+
+- Instagram, Facebook e e-mail são registrados à mão.
+- O Google Agenda recebe uma cópia; mudanças feitas lá não voltam.
+- Fora da janela de 24 horas, o envio pelo número do robô exige modelo aprovado pela Meta.
+- As fontes externas (portais) exigem conferência manual a cada sete dias.
 
 ## Desenvolvimento
 
-Sirva a pasta `dist` com um servidor HTTP estático. O Netlify publica essa pasta sem etapa de compilação.
+Sem dependências nem compilação. Requer Node.js 22 ou mais novo para os testes.
 
 ```sh
 python3 -m http.server 3000 --directory dist
+node tests/fluxos.mjs && node tests/nuvem.mjs
 ```
 
-Abra http://localhost:3000. Execute os testes a partir da raiz com Node.js 24.
+| Arquivo | Conteúdo |
+|---|---|
+| `dist/core.js` | Regras, extração de dados das mensagens, armazenamento da demonstração |
+| `dist/cloud.js` | Login, leitura, gravação e tempo real no Supabase |
+| `dist/app.js` | Telas |
+| `dist/vendor/supabase.js` | supabase-js 2.120.1, hospedado no próprio site |
+| `scripts/config.mjs` | Build: leva as variáveis do Netlify para `dist/config.js` |
+| `supabase/crm.sql` | Tabelas e regras de acesso do CRM |
 
-```sh
-node tests/fluxos.mjs
-```
-
-As regras e o armazenamento ficam em `dist/core.js`. A interface usa `dist/app.js`, `dist/style.css` e `dist/icons.js`. Os recursos visuais e as licenças estão descritos em [VISUAL.md](VISUAL.md).
+Os recursos visuais e as licenças estão em [VISUAL.md](VISUAL.md).

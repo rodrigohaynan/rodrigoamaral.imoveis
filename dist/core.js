@@ -294,8 +294,11 @@ const initial = () => {
     activities: [],
   };
 };
+function message(from, text, channel, extra = {}) {
+  return { from, text, channel, time: stamp(), at: new Date().toISOString(), ...extra };
+}
 function norm(s) {
-  return s
+  return String(s ?? "")
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
@@ -427,7 +430,7 @@ function setupState() {
     a.broker = "Rodrigo Amaral";
     a.duration ??= 60;
   });
-  state.schema = 2;
+  state.schema = 3;
   save();
 }
 function isCurrent(p) {
@@ -538,7 +541,7 @@ function googleLink(a) {
     dates: d + "T" + start + "/" + endDate + "T" + end,
     ctz: state.calendarSettings.zone,
     details:
-      "Compromisso demonstrativo do CRM Rodrigo Amaral. Revise e confirme os dados antes de salvar.",
+      "Visita registrada no CRM Rodrigo Amaral. Revise e confirme os dados antes de salvar.",
   });
   return "https://calendar.google.com/calendar/render?" + params.toString();
 }
@@ -621,7 +624,37 @@ try {
   storageError = true;
   state = seed();
 }
+// No modo real, a gravação vai para o banco (cloud.js) e nada fica no navegador.
+let remote = null;
+function useRemote(saver) {
+  for (const key of Object.keys(state)) delete state[key];
+  Object.assign(state, {
+    leads: [],
+    properties: [],
+    appointments: [],
+    aiEnabled: true,
+    autoQualify: true,
+    autoMatch: true,
+    schema: 3,
+  });
+  storageError = false;
+  remote = () => {};
+  setupState();
+  remote = saver;
+}
+function restoreDemo(data) {
+  if (data && !["leads", "properties", "appointments"].every((k) => Array.isArray(data[k])))
+    return false;
+  for (const key of Object.keys(state)) delete state[key];
+  Object.assign(state, data || seed());
+  setupState();
+  return true;
+}
 function save() {
+  if (remote) {
+    remote();
+    return true;
+  }
   if (storageError) return false;
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
@@ -655,8 +688,8 @@ function findSlots(request = "") {
     day = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"].findIndex((x) =>
       t.replace(/\ba segunda (?:opcao|casa|unidade)\b/g, "").includes(x),
     );
-  const exact = t.includes("amanha") ? 1 : /\bhoje\b/.test(t) ? 0 : null;
-  const wanted = t.match(/\b(?:as |pelas )?(\d{1,2})(?:h|:)(\d{2})?\b/);
+  const exact = t.includes("depois de amanha") ? 2 : t.includes("amanha") ? 1 : /\bhoje\b/.test(t) ? 0 : null;
+  const wanted = t.match(/\b(?:as |pelas )?(\d{1,2})(?:\s*horas?|hs?|:)(\d{2})?\b/);
   for (let n = exact ?? 1; n <= (exact ?? 21) && result.length < 3; n++) {
     let date = datePlus(nowDate(), n),
       wd = new Date(date + "T12:00:00").getDay();
@@ -677,6 +710,8 @@ function findSlots(request = "") {
       }
     }
   }
+  // Sem vaga na hora pedida: oferece os outros horários do mesmo dia.
+  if (!result.length && wanted) return findSlots(t.replace(wanted[0], " "));
   return result;
 }
 function moneyExtract(raw) {
@@ -691,8 +726,11 @@ function moneyExtract(raw) {
     t.match(/(\d+(?:[.,]\d+)*)\s*(milhao|milhoes|mil|k)\b/) ||
     t.trim().match(/^(\d{3,}(?:[.,]\d+)*|\d{1,3}(?:\.\d{3})+)$/);
   if (!m) return null;
+  // Telefone, CPF, dia do mês, hora e porcentagem não são preço.
+  const value = m[2] ? 0 : Number(m[1].replace(/\./g, "").replace(",", "."));
+  if (!m[2] && (value < 100 || value > 99999999 || /^0/.test(m[1]))) return null;
   if (m[2]) return Number(m[1].replace(",", ".")) * (["mil", "k"].includes(m[2]) ? 1000 : 1000000);
-  return Number(m[1].replace(/\./g, "").replace(",", "."));
+  return value;
 }
 
 function bookSlot(l, slot) {
@@ -720,11 +758,113 @@ function bookSlot(l, slot) {
   m.slots = [];
   return true;
 }
+// Extrai da mensagem os dados da ficha. Usada na simulação e no registro de conversas reais.
+function qualify(l, raw) {
+  const text = String(raw).trim(),
+    t = norm(text),
+    m = memory(l);
+  if (/\b(vender|anunciar|captar|vendo meu)\b/.test(t)) l.intent = "Vender";
+  else if (/\b(temporada|diaria|ferias|hospedagem)\b/.test(t)) l.intent = "Temporada";
+  else if (/\b(administrar|administracao)\b/.test(t)) l.intent = "Administração";
+  else if (
+    /\b(alugar|aluguel|locacao)\b/.test(t) &&
+    !/\b(?:sair do aluguel|comprar|compra|investir|investimento)\b/.test(t) &&
+    l.intent !== "Temporada"
+  )
+    l.intent = "Locação anual";
+  else if (/\b(comprar|compra|para venda|aquisicao|sair do aluguel|investir|investimento)\b/.test(t))
+    l.intent = "Comprar";
+  let mt = t.match(
+    /(\d{1,2}|um|uma|dois|duas|tres|quatro|cinco)\s*(?:quartos|quarto|dormitorios|dormitorio)/,
+  );
+  if (mt)
+    l.beds =
+      Number(mt[1]) || { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5 }[mt[1]] || 0;
+  const deposit = t.match(
+    /(?:\bentrada\s*(?:de |em |: ?)?(?:r\$\s*)?\d+(?:[.,]\d+)*\s*(?:milhao|milhoes|mil|k)?|(?:r\$\s*)?\d+(?:[.,]\d+)*\s*(?:milhao|milhoes|mil|k)?\s*(?:de |para |como )?entrada\b)/,
+  );
+  if (deposit) {
+    let entry = moneyExtract(deposit[0].replace(/.*?(\d)/, "R$ $1"));
+    if (entry) m.entry = entry;
+  }
+  const b = moneyExtract(
+    (deposit ? t.replace(deposit[0], "") : t).replace(
+      /\b(?:renda|salario|ganho|ganhamos|recebo)\b[^\d,.;]{0,30}(?:r\$\s*)?\d+(?:[.,]\d+)*\s*(?:mil|k)?/g,
+      " ",
+    ),
+  );
+  if (b > 0 && (!/\b(qual|quanto|custa|preco)\b/.test(t) || /\bate\b/.test(t)))
+    l.budget = l.intent === "Comprar" && b < 2000 ? b * 1000 : b; // "até 350" = 350 mil
+  let cityNames = [
+    ...new Set([
+      "Campo Grande",
+      "Itapoá",
+      "São Gabriel do Oeste",
+      "Dourados",
+      "Joinville",
+      "Garuva",
+      "Ponta Porã",
+      "Bonito",
+      "Três Lagoas",
+      ...state.properties.map((x) => x.city),
+    ]),
+  ];
+  // "Bonito" também é adjetivo: só vale como cidade depois de "em" ou "para".
+  let c = cityNames.find(
+    (x) =>
+      x &&
+      (x === "Bonito"
+        ? /\b(?:em|para|de) bonito\b/.test(t) || t === "bonito"
+        : (" " + t.replace(/[^a-z0-9]+/g, " ") + " ").includes(
+            " " + norm(x).replace(/[^a-z0-9]+/g, " ").trim() + " ",
+          )),
+  );
+  if (c) l.city = c;
+  else if (
+    m.asked.at(-1) === "city" &&
+    !l.city &&
+    /^[\p{L} ]{2,45}$/u.test(text) &&
+    !/(comprar|reais|viajar|visita|quartos?|mil\b|casa|ajuda|apartamento|aluguel|vender|oi\b|ola\b)/.test(
+      t,
+    )
+  )
+    l.city = text.replace(/^(?:em |na cidade de )/i, "");
+  if (/\bterreno\b/.test(t)) m.type = "Terreno";
+  else if (/\b(apartamento|apto|ape)\b/.test(t)) m.type = "Apartamento";
+  else if (/\bsobrado\b/.test(t)) m.type = "Sobrado";
+  else if (/\bcasa\b/.test(t)) m.type = "Casa";
+  if (/\b(morar|moradia|sair do aluguel)\b/.test(t)) m.purpose = "Moradia";
+  else if (/\b(investir|investimento|renda extra|renda passiva|para alugar depois)\b/.test(t)) m.purpose = "Investimento";
+  else if (/\bferias\b/.test(t)) m.purpose = "Férias";
+  if (/\b(a vista|avista|(?:nao|sem) (?:\w+ )?(?:financiar|financiamento))\b/.test(t))
+    m.payment = "À vista";
+  else if (/\b(financiar|financiamento|financiado)\b/.test(t)) m.payment = "Financiamento";
+  let neighborhood = state.properties.find((x) => x.neighborhood && t.includes(norm(x.neighborhood)));
+  if (neighborhood) m.neighborhood = neighborhood.neighborhood;
+  else if (
+    m.asked.at(-1) === "neighborhood" &&
+    !m.neighborhood &&
+    text.length < 45 &&
+    !text.includes("?")
+  )
+    m.neighborhood = text;
+  if (/\b(perto da praia|proximo a praia|vista mar|perto do mar)\b/.test(t)) {
+    m.preferences = [
+      ...new Set([...m.preferences.split("; "), "Próximo à praia"].filter(Boolean)),
+    ].join("; ");
+  }
+  if (/\b(piscina|garagem|pet|pets|escola|quintal)\b/.test(t)) {
+    let tags = t.match(/\b(piscina|garagem|pet|pets|escola|quintal)\b/g) || [];
+    m.preferences = [...new Set([...m.preferences.split("; "), ...tags].filter(Boolean))].join("; ");
+  }
+  if (l.intent !== "Indefinido" && l.stage === "Novo contato") l.stage = "Qualificado";
+  if (l.budget && (l.beds || m.type === "Terreno")) l.status = "Quente";
+}
 function receive(l, raw, ch, linkedUrl = "") {
   let text = String(raw).trim();
   if (!text) return;
   ch = ch || leadChannels(l).at(-1) || l.channel;
-  l.messages.push({ from: "client", text, time: stamp(), channel: ch });
+  l.messages.push(message("client", text, ch));
   l.updated = Date.now();
   l.handoff = false;
   l.lastInbound = new Date().toISOString();
@@ -753,7 +893,7 @@ function receive(l, raw, ch, linkedUrl = "") {
     (a) => a.leadId === l.id && a.date >= nowDate() && ["A confirmar", "Confirmada"].includes(a.status),
   );
   if (
-    /\b(nao quero receber|nao quero mais contato|nao me procure|pare de enviar|nao me envie|remover meu contato|cancelar mensagens|nao tenho interesse|nao estou interessado|nao estou interessada)\b/.test(
+    /\b(nao quero receber|nao quero mais contato|nao me procure|pare de enviar|nao me envie|remover meu contato|cancelar mensagens|(?:nao tenho interesse|nao estou interessad[oa])(?! (?:em|n[oa]s?|ness[ea]s?|nest[ea]s?|por|mais (?:em|n[oa]s?|ness[ea]s?))\b))\b/.test(
       t,
     )
   ) {
@@ -761,92 +901,13 @@ function receive(l, raw, ch, linkedUrl = "") {
     let active = state.aiEnabled && l.ai;
     l.ai = false;
     reply = "Tudo certo, vou interromper o acompanhamento. Obrigada por avisar!";
-    if (active) l.messages.push({ from: "lia", text: reply, time: stamp(), channel: ch });
+    if (active) l.messages.push(message("lia", reply, ch));
     save();
     return;
   }
-  if (state.autoQualify) {
-    if (/\b(vender|anunciar|captar|vendo meu)\b/.test(t)) l.intent = "Vender";
-    else if (/\b(temporada|diaria|ferias|hospedagem)\b/.test(t)) l.intent = "Temporada";
-    else if (/\b(administrar|administracao)\b/.test(t)) l.intent = "Administração";
-    else if (
-      /\b(alugar|aluguel|locacao)\b/.test(t) &&
-      !/\bsair do aluguel\b/.test(t) &&
-      l.intent !== "Temporada"
-    )
-      l.intent = "Locação anual";
-    else if (/\b(comprar|compra|para venda|aquisicao|sair do aluguel|investir|investimento)\b/.test(t))
-      l.intent = "Comprar";
-    let mt = t.match(
-      /(\d{1,2}|um|uma|dois|duas|tres|quatro|cinco)\s*(?:quartos|quarto|dormitorios|dormitorio)/,
-    );
-    if (mt)
-      l.beds =
-        Number(mt[1]) || { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5 }[mt[1]] || 0;
-    const deposit = t.match(
-      /(?:\bentrada\s*(?:de |em |: ?)?(?:r\$\s*)?\d+(?:[.,]\d+)*\s*(?:milhao|milhoes|mil|k)?|(?:r\$\s*)?\d+(?:[.,]\d+)*\s*(?:milhao|milhoes|mil|k)?\s*(?:de |para |como )?entrada\b)/,
-    );
-    if (deposit) {
-      let entry = moneyExtract(deposit[0].replace(/.*?(\d)/, "R$ $1"));
-      if (entry) m.entry = entry;
-    }
-    const b = moneyExtract(deposit ? t.replace(deposit[0], "") : t);
-    if (b > 0 && (!/\b(qual|quanto|custa|preco)\b/.test(t) || /\bate\b/.test(t))) l.budget = b;
-    let cityNames = [
-      ...new Set([
-        "Campo Grande",
-        "Itapoá",
-        "São Gabriel do Oeste",
-        "Dourados",
-        "Joinville",
-        "Garuva",
-        "Ponta Porã",
-        "Bonito",
-        "Três Lagoas",
-        ...state.properties.map((x) => x.city),
-      ]),
-    ];
-    let c = cityNames.find((x) => x && t.includes(norm(x)));
-    if (c) l.city = c;
-    else if (
-      m.asked.at(-1) === "city" &&
-      !l.city &&
-      /^[\p{L} ]{2,45}$/u.test(text) &&
-      !/(comprar|reais|viajar|visita|quartos?|mil\b|casa|ajuda|apartamento|aluguel|vender|oi\b|ola\b)/.test(
-        t,
-      )
-    )
-      l.city = text.replace(/^(?:em |na cidade de )/i, "");
-    if (/\bterreno\b/.test(t)) m.type = "Terreno";
-    else if (/\b(apartamento|apto|ape)\b/.test(t)) m.type = "Apartamento";
-    else if (/\bsobrado\b/.test(t)) m.type = "Sobrado";
-    else if (/\bcasa\b/.test(t)) m.type = "Casa";
-    if (/\b(morar|moradia|sair do aluguel)\b/.test(t)) m.purpose = "Moradia";
-    else if (/\b(investir|investimento|renda)\b/.test(t)) m.purpose = "Investimento";
-    else if (/\bferias\b/.test(t)) m.purpose = "Férias";
-    if (/\b(financiar|financiamento|financiado)\b/.test(t)) m.payment = "Financiamento";
-    else if (/\b(a vista|avista)\b/.test(t)) m.payment = "À vista";
-    let neighborhood = state.properties.find((x) => x.neighborhood && t.includes(norm(x.neighborhood)));
-    if (neighborhood) m.neighborhood = neighborhood.neighborhood;
-    else if (
-      m.asked.at(-1) === "neighborhood" &&
-      !m.neighborhood &&
-      text.length < 45 &&
-      !text.includes("?")
-    )
-      m.neighborhood = text;
-    if (/\b(perto da praia|proximo a praia|vista mar|perto do mar)\b/.test(t)) {
-      m.preferences = [
-        ...new Set([...m.preferences.split("; "), "Próximo à praia"].filter(Boolean)),
-      ].join("; ");
-    }
-    if (/\b(piscina|garagem|pet|pets|escola|quintal)\b/.test(t)) {
-      let tags = t.match(/\b(piscina|garagem|pet|pets|escola|quintal)\b/g) || [];
-      m.preferences = [...new Set([...m.preferences.split("; "), ...tags].filter(Boolean))].join("; ");
-    }
-    if (l.intent !== "Indefinido" && l.stage === "Novo contato") l.stage = "Qualificado";
-    if (l.budget && (l.beds || m.type === "Terreno")) l.status = "Quente";
-  }
+  // Quem pediu para sair e voltou a escrever precisa de uma pessoa, sem resposta automática.
+  if (l.consent === "Não deseja") l.handoff = true;
+  if (state.autoQualify) qualify(l, text);
   let url = linkedUrl || (text.match(/https?:\/\/[^\s]+/i) || [])[0];
   if (url) {
     let valid = safeURL(url.replace(/[.,;]+$/, ""));
@@ -1017,8 +1078,32 @@ function receive(l, raw, ch, linkedUrl = "") {
     l.ai = false;
   }
   if (!l.ai) l.handoff = true;
-  if (reply) l.messages.push({ from: "lia", text: reply, time: stamp(), channel: ch });
+  if (reply) l.messages.push(message("lia", reply, ch));
   save();
+}
+// Modo real: registra o que o cliente disse em outro canal, sem resposta automática.
+function receiveNote(l, raw, ch) {
+  const text = String(raw).trim();
+  if (!text) return;
+  l.messages.push(message("client", text, ch, { note: true }));
+  l.channels = [...new Set([...leadChannels(l), ch])];
+  l.updated = Date.now();
+  l.lastInbound = new Date().toISOString();
+  l.followups = [];
+  qualify(l, text);
+  save();
+}
+const isPending = (l) =>
+  !!l.handoff ||
+  (l.consent !== "Não deseja" &&
+    l.chatStatus !== "encerrada" &&
+    l.messages.at(-1)?.from === "client" &&
+    !(l.doneAt && l.doneAt >= (l.messages.at(-1).at || "")));
+function waLink(phone, text = "") {
+  let digits = String(phone || "").replace(/\D/g, "").replace(/^0+/, "");
+  if (digits.length === 10 || digits.length === 11) digits = "55" + digits;
+  if (digits.length < 12 || digits.length > 15) return "";
+  return "https://wa.me/" + digits + (text ? "?text=" + encodeURIComponent(text) : "");
 }
 setupState();
 export {
@@ -1055,4 +1140,11 @@ export {
   receive,
   followupQueue,
   googleLink,
+  message,
+  qualify,
+  receiveNote,
+  isPending,
+  waLink,
+  useRemote,
+  restoreDemo,
 };

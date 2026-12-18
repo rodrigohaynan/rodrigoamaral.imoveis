@@ -1,0 +1,24 @@
+// Roda no build do Netlify: grava o endereço e a chave pública do Supabase em dist/config.js.
+// Sem as variáveis, o site continua em modo demonstração.
+import { writeFileSync } from "node:fs";
+
+const url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+const key = (process.env.SUPABASE_ANON_KEY || "").trim();
+
+if (!!url !== !!key) throw new Error("Defina SUPABASE_URL e SUPABASE_ANON_KEY juntas.");
+if (url && !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url))
+  throw new Error("SUPABASE_URL deve ser parecida com https://seu-projeto.supabase.co");
+
+// A chave secreta ignora toda a segurança do banco e nunca pode ir para o navegador.
+let role = "";
+try {
+  role = JSON.parse(Buffer.from(key.split(".")[1], "base64url")).role;
+} catch {}
+if (key.startsWith("sb_secret_") || role === "service_role")
+  throw new Error("SUPABASE_ANON_KEY recebeu a chave SECRETA. Use a chave pública (anon/publishable).");
+
+writeFileSync(
+  new URL("../dist/config.js", import.meta.url),
+  `export const SUPABASE_URL = ${JSON.stringify(url)};\nexport const SUPABASE_ANON_KEY = ${JSON.stringify(key)};\n`,
+);
+console.log(url ? "CRM em modo real: " + url : "CRM em modo demonstração");

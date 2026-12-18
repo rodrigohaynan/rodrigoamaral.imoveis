@@ -125,3 +125,30 @@ const reloaded = await import(resolve("dist/core.js") + "?reload");
 assert.equal(reloaded.state.leads.length, savedCount);
 assert.equal(reloaded.lead(w.id).memory.entry, 100000);
 console.log("Reabertura mantém os registros e a memória mais recente");
+
+// Frases reais que antes eram mal interpretadas
+const says = (text) => {
+  const l = mk();
+  receive(l, text);
+  return l;
+};
+assert(!says("67993131112").budget);
+assert(!says("Quero temporada até 15 de janeiro").budget);
+assert.equal(says("Quero comprar casa até 350").budget, 350000);
+const income = says("Quero comprar casa, minha renda é 5 mil");
+assert(!income.budget && !income.memory.purpose);
+assert(!says("Quero comprar um apartamento bonito").city);
+assert.equal(says("Quero comprar casa em Bonito").city, "Bonito");
+assert.equal(says("Quero comprar para alugar depois").intent, "Comprar");
+assert.equal(says("Quero comprar casa, não quero financiar").memory.payment, "À vista");
+assert.notEqual(says("Não tenho interesse em casa, só apartamento").consent, "Não deseja");
+assert.equal(says("Não tenho interesse").consent, "Não deseja");
+assert(says("Quero visitar depois de amanhã").memory.slots.every((s) => s.date === datePlus(nowDate(), 2)));
+console.log("Telefone, renda, datas e negações não viram dados errados");
+const back = says("Não quero receber mais mensagens");
+receive(back, "Mudei de ideia, quero comprar uma casa");
+assert(c.isPending(back));
+assert.equal(back.messages.at(-1).from, "client");
+console.log("Quem pediu para sair e voltou aparece como pendente, sem resposta automática");
+assert.equal(c.waLink("(67) 99313-1112", "Oi"), "https://wa.me/5567993131112?text=Oi");
+assert.equal(c.waLink("123"), "");

@@ -1,0 +1,111 @@
+-- =====================================================================
+-- CRM Rodrigo Amaral — tabelas próprias do CRM
+--
+-- Rode no MESMO projeto Supabase do Cotidiana Atende (SQL Editor → Run).
+-- Só acrescenta: nada do Cotidiana Atende é apagado ou alterado.
+-- Pode ser executado mais de uma vez.
+-- =====================================================================
+begin;
+
+create table if not exists public.crm_clientes (
+  id            uuid primary key default gen_random_uuid(),
+  empresa_id    uuid not null references public.empresas(id) on delete cascade,
+  -- contato do WhatsApp; vazio quando o cliente veio de outro canal
+  contato_id    uuid references public.contatos(id) on delete cascade,
+  nome          text not null,
+  telefone      text,
+  etapa         text not null default 'Novo contato',
+  dados         jsonb not null default '{}'::jsonb,
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  unique (empresa_id, contato_id)
+);
+
+create table if not exists public.crm_visitas (
+  id            uuid primary key default gen_random_uuid(),
+  empresa_id    uuid not null references public.empresas(id) on delete cascade,
+  cliente_id    uuid not null references public.crm_clientes(id) on delete cascade,
+  imovel_id     uuid references public.imoveis(id) on delete set null,
+  data          date not null,
+  hora          time not null,
+  duracao       integer not null default 60 check (duracao between 15 and 1440),
+  status        text not null default 'A confirmar'
+                check (status in ('A confirmar', 'Confirmada', 'Realizada', 'Cancelada')),
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create index if not exists crm_visitas_agenda_idx on public.crm_visitas(empresa_id, data);
+create index if not exists crm_visitas_cliente_idx on public.crm_visitas(cliente_id);
+
+create table if not exists public.crm_config (
+  empresa_id    uuid primary key references public.empresas(id) on delete cascade,
+  dados         jsonb not null default '{}'::jsonb,
+  atualizado_em timestamptz not null default now()
+);
+
+-- Campos do CRM que o robô não usa (banheiros, fonte, data da conferência...)
+alter table public.imoveis add column if not exists crm jsonb not null default '{}'::jsonb;
+
+-- ---------------------------------------------------------------------
+-- Segurança: só membros da empresa, e só com login
+-- ---------------------------------------------------------------------
+alter table public.crm_clientes enable row level security;
+alter table public.crm_visitas  enable row level security;
+alter table public.crm_config   enable row level security;
+
+drop policy if exists crm_clientes_membros on public.crm_clientes;
+create policy crm_clientes_membros on public.crm_clientes for all to authenticated
+  using (public.eh_membro(empresa_id))
+  with check (
+    public.eh_membro(empresa_id)
+    and (contato_id is null or exists (
+      select 1 from public.contatos c
+      where c.id = crm_clientes.contato_id and c.empresa_id = crm_clientes.empresa_id))
+  );
+
+drop policy if exists crm_visitas_membros on public.crm_visitas;
+create policy crm_visitas_membros on public.crm_visitas for all to authenticated
+  using (public.eh_membro(empresa_id))
+  with check (
+    public.eh_membro(empresa_id)
+    and exists (
+      select 1 from public.crm_clientes c
+      where c.id = crm_visitas.cliente_id and c.empresa_id = crm_visitas.empresa_id)
+    and (imovel_id is null or exists (
+      select 1 from public.imoveis i
+      where i.id = crm_visitas.imovel_id and i.empresa_id = crm_visitas.empresa_id))
+  );
+
+drop policy if exists crm_config_membros on public.crm_config;
+create policy crm_config_membros on public.crm_config for all to authenticated
+  using (public.eh_membro(empresa_id))
+  with check (public.eh_membro(empresa_id));
+
+revoke all on public.crm_clientes, public.crm_visitas, public.crm_config from anon;
+grant select, insert, update, delete
+  on public.crm_clientes, public.crm_visitas, public.crm_config to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Data de alteração e tempo real
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array['crm_clientes', 'crm_visitas', 'crm_config'] loop
+    execute format('drop trigger if exists %1$s_atualizado on public.%1$s', t);
+    execute format(
+      'create trigger %1$s_atualizado before update on public.%1$s
+         for each row execute function public.tocar_atualizado_em()', t);
+    if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+       and not exists (select 1 from pg_publication_tables
+                       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t)
+    then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+commit;
+
+-- Faz a API reconhecer as tabelas novas na hora
+notify pgrst, 'reload schema';

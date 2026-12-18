@@ -32,8 +32,16 @@ import {
   receive,
   followupQueue,
   googleLink,
+  message,
+  receiveNote,
+  isPending,
+  waLink,
+  restoreDemo,
 } from "./core.js";
 import { icon } from "./icons.js";
+import cloud from "./cloud.js";
+// false = demonstração no navegador; true = dados reais, com login
+let real = false;
 let page = "dashboard",
   selected = state.leads[0]?.id,
   filter = "all",
@@ -131,8 +139,8 @@ const field = (label, name, value = "", type = "text", extra = "", full = false)
   `<div class="field ${full ? "full" : ""}"><label for="f-${name}">${esc(label)}</label><input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${extra}></div>`;
 const selectField = (label, name, vs, val, full = false) =>
   `<div class="field ${full ? "full" : ""}"><label for="f-${name}">${esc(label)}</label><select id="f-${name}" name="${name}">${options(vs, val)}</select></div>`;
-const form = (fields, submit = "Salvar") =>
-  `<form><div class="form-grid">${fields}</div><div class="formactions">${button("Cancelar", "closeModal")}<button class="btn primary" type="submit">${esc(submit)}</button></div></form>`;
+const form = (fields, submit = "Salvar", remove = "") =>
+  `<form><div class="form-grid">${fields}</div><div class="formactions">${remove ? button("Excluir", remove).replace('class="btn ', 'class="btn danger ') : ""}${button("Cancelar", "closeModal")}<button class="btn primary" type="submit">${esc(submit)}</button></div></form>`;
 function editSource(id) {
   let s = sourceById(id) || {
     name: "",
@@ -162,6 +170,8 @@ function editSource(id) {
         field("Região", "region", s.region) +
         selectField("Status", "enabled", ["Ativa", "Pausada"], s.enabled ? "Ativa" : "Pausada") +
         field("Observações", "notes", s.notes, "text", "", true),
+      "Salvar",
+      id ? "askRemove:source:" + id : "",
     ),
     (f) => {
       let url = safeURL(f.url);
@@ -199,12 +209,17 @@ function editProperty(id, sourceId = "") {
     sourceId,
     checkedAt: "",
     notes: "",
+    photo: "",
   };
   modal(
     id ? "Editar imóvel" : "Cadastrar imóvel",
     form(
       field("Título do imóvel", "title", p.title, "text", "required maxlength=120", true) +
-        `<div class="field full"><label for="f-sourceId">Origem do imóvel</label><select id="f-sourceId" name="sourceId"><option value="">Cadastro próprio / demonstrativo</option>${state.sources.map((s) => `<option value="${esc(s.id)}" ${s.id === p.sourceId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>` +
+        (real
+          ? field("Código (usado no WhatsApp)", "code", p.code || cloud.nextCode(), "text", "required maxlength=20") +
+            `<div class="field"><label for="f-file">Foto principal</label><input id="f-file" name="file" type="file" accept="image/jpeg,image/png,image/webp"></div>`
+          : "") +
+        `<div class="field full"><label for="f-sourceId">Origem do imóvel</label><select id="f-sourceId" name="sourceId"><option value="">${real ? "Captação própria" : "Cadastro próprio / demonstrativo"}</option>${state.sources.map((s) => `<option value="${esc(s.id)}" ${s.id === p.sourceId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>` +
         field("Link do anúncio ou publicação", "url", p.url, "url", "", true) +
         selectField(
           "Tipo",
@@ -227,8 +242,10 @@ function editProperty(id, sourceId = "") {
         field("Área (m²)", "area", p.area, "number", "min=0 step=1") +
         field("Última conferência", "checkedAt", p.checkedAt, "date") +
         field("Características e observações", "notes", p.notes, "text", "", true),
+      "Salvar",
+      id ? "askRemove:property:" + id : "",
     ),
-    (f) => {
+    async ({ file, ...f }) => {
       let url = f.url ? safeURL(f.url) : "";
       if (f.url && !url) {
         toast("O link deve ser HTTP ou HTTPS.");
@@ -254,6 +271,13 @@ function editProperty(id, sourceId = "") {
         area: +f.area,
         demo: p.demo ?? false,
       };
+      if (real) {
+        row.code = f.code.trim();
+        if (!row.code) return toast("Informe o código.");
+        if (state.properties.some((x) => x.id !== id && norm(x.code) === norm(row.code)))
+          return toast("Já existe um imóvel com esse código.");
+        if (file?.size) row.photo = await cloud.uploadPhoto(file);
+      }
       if (!row.title) {
         toast("Informe o título.");
         return;
@@ -328,8 +352,10 @@ function editLead(id, stage = stages[0]) {
           l.consent || "Não registrado",
           true,
         ),
+      "Salvar",
+      id ? "askRemove:lead:" + id : "",
     ),
-    (f) => {
+    async (f) => {
       if (!f.name.trim()) {
         toast("Informe o nome.");
         return;
@@ -365,7 +391,7 @@ function editLead(id, stage = stages[0]) {
           id: uid(),
           updated: Date.now(),
           ...row,
-          ai: true,
+          ai: !real,
           messages: [],
           channels: [f.channel],
           followups: [],
@@ -375,7 +401,10 @@ function editLead(id, stage = stages[0]) {
         state.leads.unshift(l);
         selected = l.id;
       }
-      if (l.consent === "Não deseja") l.ai = false;
+      if (l.consent === "Não deseja") {
+        if (real && l.ai && l.chatId) await cloud.setBot(l, false);
+        l.ai = false;
+      }
       save();
       if (id) {
         closeModal();
@@ -389,7 +418,7 @@ function editLead(id, stage = stages[0]) {
 }
 function newIncoming(id = "") {
   modal(
-    "Simular entrada de cliente",
+    real ? "Registrar contato" : "Simular entrada de cliente",
     form(
       `<div class="field full"><label for="f-existing">Vincular a cliente já identificado</label><select id="f-existing" name="existing"><option value="">Novo contato</option>${state.leads
         .map(
@@ -409,7 +438,7 @@ function newIncoming(id = "") {
           .join("")}</select></div>` +
         field("Link do anúncio / publicação (opcional)", "originUrl", "", "url", "", true) +
         `<div class="field full"><label for="f-message">Mensagem recebida</label><textarea id="f-message" name="message" rows="4" required maxlength="2000" placeholder="Gostaria de uma casa em Campo Grande para investir..."></textarea></div>`,
-      "Simular recebimento",
+      real ? "Registrar" : "Simular recebimento",
     ),
     (f) => {
       let l = f.existing ? lead(f.existing) : null;
@@ -437,7 +466,7 @@ function newIncoming(id = "") {
           email: "",
           broker: "Rodrigo Amaral",
           status: "Morno",
-          ai: true,
+          ai: !real,
           messages: [],
           channels: [],
           consent: "Não registrado",
@@ -463,9 +492,14 @@ function newIncoming(id = "") {
         let p = state.properties.find((p) => safeURL(p.url) === url);
         if (p) memory(l).propertyId = p.id;
       }
-      receive(l, f.message, f.channel, url);
-      openThread(l.id, true);
-      toast("Mensagem simulada registrada no histórico único.");
+      if (real) receiveNote(l, f.message, f.channel);
+      else receive(l, f.message, f.channel, url);
+      openThread(l.id, !real);
+      toast(
+        real
+          ? "Contato registrado. Confira os dados da ficha."
+          : "Mensagem simulada registrada no histórico único.",
+      );
     },
   );
 }
@@ -507,25 +541,21 @@ function draftFollowup(id) {
   let reduced = selectMatches(l).find(
     (p) => !p.demo && isCurrent(p) && m.offeredPrices?.[p.id] > p.price && p.price > 0,
   );
-  let draft = `Oi, ${l.name.split(" ")[0]}! Tudo bem? Aqui é a LIA, assistente do Rodrigo Amaral. ${reduced ? `O preço anunciado do imóvel ${reduced.title}, que você conheceu, baixou para ${money(reduced.price)}. ` : newOnes.length ? `Tem uma opção que combina com a sua busca: ${listingText(newOnes[0])} ` : `Fiquei pensando na sua busca${l.city ? " em " + l.city : ""}. `}Você ainda está procurando ou prefere que eu encerre o acompanhamento?`;
+  let draft = `Oi, ${l.name.split(" ")[0]}! Tudo bem? ${real ? "Aqui é o Rodrigo Amaral, corretor de imóveis." : "Aqui é a LIA, assistente do Rodrigo Amaral."} ${reduced ? `O preço anunciado do imóvel ${reduced.title}, que você conheceu, baixou para ${money(reduced.price)}. ` : newOnes.length ? `Tem uma opção que combina com a sua busca: ${listingText(newOnes[0])} ` : `Fiquei pensando na sua busca${l.city ? " em " + l.city : ""}. `}Você ainda está procurando ou prefere que eu encerre o acompanhamento?`;
   modal(
     "Rascunho de follow-up",
-    `<p class="sub">Revisão humana · ${channels[lastChannel(l)]} · D+${row.day}</p><form><div class="field" style="margin-top:14px"><label for="f-text">Mensagem sugerida</label><textarea id="f-text" name="text" rows="6" required>${esc(draft)}</textarea></div><div class="info-box" style="margin-top:15px">A mensagem será registrada somente como simulação. A API real deverá respeitar a janela do canal, os modelos aprovados e a permissão do cliente.</div><div class="formactions">${button("Cancelar", "closeModal")}<button type="submit" class="btn primary">Registrar simulação</button></div></form>`,
-    (f) => {
+    `<p class="sub">Revisão humana · ${channels[lastChannel(l)]} · D+${row.day}</p><form><div class="field" style="margin-top:14px"><label for="f-text">Mensagem sugerida</label><textarea id="f-text" name="text" rows="6" required>${esc(draft)}</textarea></div><div class="info-box" style="margin-top:15px">${real ? esc(routeHint(l, lastChannel(l))) : "A mensagem será registrada somente como simulação. A API real deverá respeitar a janela do canal, os modelos aprovados e a permissão do cliente."}</div><div class="formactions">${button("Cancelar", "closeModal")}<button type="submit" class="btn primary">${real ? "Enviar" : "Registrar simulação"}</button></div></form>`,
+    async (f) => {
       if (!f.text.trim()) return toast("Escreva uma mensagem.");
+      if (real) await deliver(l, f.text.trim(), lastChannel(l));
+      else l.messages.push(message("human", f.text, lastChannel(l), { simulated: true }));
       l.updated = Date.now();
-      l.messages.push({
-        from: "human",
-        text: f.text,
-        time: stamp(),
-        channel: lastChannel(l),
-        simulated: true,
-      });
+      l.followBase = new Date().toISOString();
       l.followups.push(row.day);
       save();
       closeModal();
       render();
-      toast("Follow-up simulado registrado (não enviado).");
+      toast(real ? "Retorno registrado." : "Follow-up simulado registrado (não enviado).");
     },
   );
 }
@@ -604,7 +634,7 @@ const drafts = new Map(),
   last = (l) => l.messages.at(-1),
   lastChannel = (l) => last(l)?.channel || l.channel;
 const active = (l) => !stages.slice(-2).includes(l.stage),
-  pending = (l) => l.consent !== "Não deseja" && (!!l.handoff || last(l)?.from === "client");
+  pending = isPending;
 const recent = () => [...state.leads].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
   waitList = () => recent().filter(pending);
 const upcoming = () =>
@@ -635,7 +665,9 @@ const chanIcon = (ch) =>
 const avatar = (l, ch = false) =>
   `<span class="avatar av${[...l.name].reduce((s, c) => s + c.charCodeAt(0), 0) % 6}">${esc(initials(l.name))}${ch ? chanIcon(lastChannel(l)) : ""}</span>`;
 const photo = (p, cls = "") =>
-  p?.demo && /^p[1-6]$/.test(p.id)
+  safeURL(p?.photo)
+    ? `<img class="photo ${cls}" src="${esc(safeURL(p.photo))}" alt="Foto de ${esc(p.title)}" loading="lazy">`
+    : p?.demo && /^p[1-6]$/.test(p.id)
     ? `<img class="photo ${cls}" src="assets/${p.id}.webp" alt="Foto ilustrativa de ${esc(p.title)}" loading="lazy">`
     : `<span class="photo placeholder ${cls}">${icon(p?.type === "Terreno" ? "land" : "building2")}</span>`;
 const btnIcon = (i, action, label, cls = "") =>
@@ -687,9 +719,18 @@ function modal(name, body, handler, cls = "") {
   $modal.className = cls;
   $modal.innerHTML = `<div class="modalbox"><div class="modalhead"><h2 id="modalTitle">${esc(name)}</h2>${btnIcon("close", "closeModal", "Fechar")}</div><div class="modalcontent">${body}<p id="formError" role="alert"></p></div></div>`;
   if (handler)
-    $("#modal form").onsubmit = (e) => {
+    $("#modal form").onsubmit = async (e) => {
       e.preventDefault();
-      handler(Object.fromEntries(new FormData(e.currentTarget)));
+      const submit = e.currentTarget.querySelector('[type="submit"]');
+      if (submit.disabled) return;
+      $("#formError").textContent = "";
+      submit.disabled = true;
+      try {
+        await handler(Object.fromEntries(new FormData(e.currentTarget)));
+      } catch (error) {
+        toast(error.message);
+      }
+      submit.disabled = false;
     };
   if (!$modal.open) $modal.showModal();
   $modal.scrollTop = 0;
@@ -723,13 +764,14 @@ function openThread(id, asClient = false) {
   simulate = asClient;
   render();
   window.scrollTo(0, 0);
+  if (real) cloud.openThread(lead(id));
 }
 const branding = `<span class="symbol" aria-hidden="true"></span><span class="brandname">Rodrigo <b>Amaral</b><small>Corretor de imóveis</small></span>`;
 function navItem([k, i, t], count) {
-  return `<button data-action="go:${k}" ${page === k ? 'aria-current="page"' : ""}>${icon(i)}<span>${t}</span>${k === "inbox" && count ? `<b>${count}</b>` : k === "lia" && state.aiEnabled ? '<i class="online"></i>' : ""}</button>`;
+  return `<button data-action="go:${k}" ${page === k ? 'aria-current="page"' : ""}>${icon(i)}<span>${t}</span>${k === "inbox" && count ? `<b>${count}</b>` : k === "lia" && (real ? cloud.channel : state.aiEnabled) ? '<i class="online"></i>' : ""}</button>`;
 }
 function sidebar(count, mobile = false) {
-  return `<div class="sidebody"><div class="brand">${branding}${mobile ? btnIcon("close", "closeModal", "Fechar menu") : ""}</div><nav aria-label="Menu principal">${nav.map((n, j) => (j === 0 ? '<div class="navgroup">Principal</div>' : j === 5 ? '<div class="navgroup">Portfólio</div>' : j === 7 ? '<div class="navgroup">Automação</div>' : "") + navItem(n, count)).join("")}</nav><div class="sidefoot">${navItem(["settings", "settings", "Configurações"])}<button class="demo" data-action="demo">${icon("eye")}<span>Modo demonstração</span>${icon("chevron")}</button></div></div>`;
+  return `<div class="sidebody"><div class="brand">${branding}${mobile ? btnIcon("close", "closeModal", "Fechar menu") : ""}</div><nav aria-label="Menu principal">${nav.map((n, j) => (j === 0 ? '<div class="navgroup">Principal</div>' : j === 5 ? '<div class="navgroup">Portfólio</div>' : j === 7 ? '<div class="navgroup">Automação</div>' : "") + navItem(n, count)).join("")}</nav><div class="sidefoot">${navItem(["settings", "settings", "Configurações"])}${real ? "" : `<button class="demo" data-action="demo">${icon("eye")}<span>Modo demonstração</span>${icon("chevron")}</button>`}</div></div>`;
 }
 function shell(body) {
   let count = waitList().length;
@@ -737,7 +779,7 @@ function shell(body) {
   <header class="topbar"><div class="topTitle">${btnIcon("panel", "collapse", collapsed ? "Expandir menu" : "Recolher menu")}<strong>${page === "settings" ? "Configurações" : currentTitle()}</strong></div><button class="mobilebrand" data-action="go:dashboard" aria-label="Rodrigo Amaral • Início">${branding}</button>
   <button class="global" data-action="search" aria-label="Buscar clientes ou imóveis">${icon("search")}<span>Buscar clientes, imóveis...</span><kbd>Ctrl K</kbd></button>
   <button class="notify iconbtn" data-action="notifications" aria-label="Notificações, ${count} conversas pendentes">${icon("bell")}${count ? "<i></i>" : ""}</button>
-  <button class="profile" data-action="profile" aria-label="Perfil de Rodrigo Amaral"><span class="avatar">RA</span><span>Rodrigo Amaral<small>CRECI/MS 6256</small></span>${icon("down")}</button><button class="minidemo" data-action="demo">Demo</button></header>
+  <button class="profile" data-action="profile" aria-label="Perfil de Rodrigo Amaral"><span class="avatar">RA</span><span>Rodrigo Amaral<small>CRECI/MS 6256</small></span>${icon("down")}</button>${real ? "" : '<button class="minidemo" data-action="demo">Demo</button>'}</header>
   <main id="main" class="page-${page}">${storageError ? hint("Gravação local indisponível. Exporte seus dados antes de sair.", "warning") : ""}${body}</main></div>
   <nav class="bottom" aria-label="Acesso rápido">${[
     ["dashboard", "dashboard", "Início"],
@@ -789,9 +831,19 @@ function origins() {
     .join("");
   return `<section class="card panel origins">${head("Origem dos clientes", link("Ver clientes", "go:leads"))}<div class="chartbody"><div class="donut" style="background:conic-gradient(${segments.join(",")})"><div><b>${total}</b>Clientes</div></div><div class="legend">${legend}</div></div></section>`;
 }
+const msgDay = (m) =>
+  m?.at
+    ? new Date(m.at).toLocaleDateString("sv-SE", { timeZone: state.calendarSettings.zone })
+    : "";
+const dayLabel = (d) =>
+  d === nowDate() ? "Hoje" : d === datePlus(nowDate(), -1) ? "Ontem" : shortDate(d);
+const msgWhen = (m) => {
+  const d = msgDay(m);
+  return d && d !== nowDate() ? dayLabel(d) : m?.time || "";
+};
 function convoRow(l, asThread = false) {
   const msg = last(l);
-  return `<button class="conv-row ${asThread && selected === l.id ? "selected" : ""}" data-action="${asThread ? "thread" : "open"}:${esc(l.id)}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.handoff ? "Rodrigo precisa assumir a conversa" : msg ? (msg.from === "client" ? "" : msg.from === "lia" ? "LIA · " : "Você · ") + msg.text : "Sem mensagens")}</small></span><span class="msgtime">${esc(msg?.time)}${pending(l) ? '<i aria-label="Pendente"></i>' : ""}</span></button>`;
+  return `<button class="conv-row ${asThread && selected === l.id ? "selected" : ""}" data-action="${asThread ? "thread" : "open"}:${esc(l.id)}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.handoff ? "Aguardando você · " + (msg?.text || "") : msg ? (msg.from === "client" ? "" : msg.from === "lia" ? "LIA · " : "Você · ") + msg.text : "Sem mensagens")}</small></span><span class="msgtime">${esc(msgWhen(msg))}${pending(l) ? '<i aria-label="Pendente"></i>' : ""}</span></button>`;
 }
 function apptRow(a, compact = false) {
   const p = prop(a.propertyId),
@@ -820,7 +872,7 @@ function dashboard() {
       .join("") || freeDay()
   }</div>
   ${appts.length > 3 ? link(`Mais ${appts.length - 3} hoje`, "go:calendar") : ""}</section>
-  <section class="card panel recent">${head("Conversas recentes", link("Ver todas", "go:inbox"))}${hot.map((l) => convoRow(l)).join("") || empty("Ainda não há mensagens aqui.", button("Simular entrada", "newIncoming"))}</section>${origins()}</div>`;
+  <section class="card panel recent">${head("Conversas recentes", link("Ver todas", "go:inbox"))}${hot.map((l) => convoRow(l)).join("") || empty("Ainda não há mensagens aqui.", button(real ? "Registrar contato" : "Simular entrada", "newIncoming"))}</section>${origins()}</div>`;
 }
 let leadOrigin = "all";
 const stageMenu = (l) =>
@@ -840,7 +892,7 @@ function leads() {
       button("Novo cliente", "newLead", true, "plus"),
     ) +
     `<div class="filters">${searchBox("leadSearch", "Nome, telefone, cidade...", searchLead)}${select("leadStage", "Etapa", [["all", "Todas as etapas"], ["active", "Clientes ativos"], ...stages.map((t) => [t, t])], leadStage)}${select("leadIntent", "Objetivo", opt(intents, "Todos os objetivos"), leadIntent)}${select("originFilter", "Origem", [["all", "Todas as origens"], ...groups], leadOrigin)}</div>
-  <div class="card clients"><div class="clientrow rowhead"><span>Cliente</span><span>Objetivo</span><span>Orçamento</span><span>Etapa</span><span>Ações</span></div>${list.map((l) => `<div class="clientrow"><button class="person" data-action="brief:${l.id}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.city || channels[l.channel])}</small></span></button><span>${esc(l.intent)}</span><span>${l.budget ? money(l.budget) : "A definir"}</span>${stageMenu(l)}<div class="rowactions">${btnIcon("messages", "open:" + l.id, "Conversar com " + l.name)}${btnIcon("calendarPlus", "newAppointment:" + l.id, "Agendar com " + l.name)}${btnIcon("edit", "editLead:" + l.id, "Editar " + l.name)}</div></div>`).join("") || empty("Nenhum cliente com esses critérios.", button("Limpar filtros", "go:leads"), "search")}</div>`
+  <div class="card clients"><div class="clientrow rowhead"><span>Cliente</span><span>Objetivo</span><span>Orçamento</span><span>Etapa</span><span>Ações</span></div>${list.map((l) => `<div class="clientrow"><button class="person" data-action="brief:${l.id}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.city || channels[l.channel])}</small></span></button><span>${esc(l.intent)}</span><span>${l.budget ? money(l.budget) : "A definir"}</span>${stageMenu(l)}<div class="rowactions">${btnIcon("messages", "open:" + l.id, "Conversar com " + l.name)}${btnIcon("calendarPlus", "newAppointment:" + l.id, "Agendar com " + l.name)}${btnIcon("edit", "editLead:" + l.id, "Editar " + l.name)}</div></div>`).join("") || (state.leads.length ? empty("Nenhum cliente com esses critérios.", button("Limpar filtros", "go:leads"), "search") : empty("Nenhum cliente ainda. Quem chamar no WhatsApp do robô aparece aqui sozinho.", button("Novo cliente", "newLead", true, "plus"), "users"))}</div>`
   );
 }
 function pipeline() {
@@ -890,12 +942,12 @@ function properties() {
   return (
     title(
       "Imóveis",
-      `${list.length} ${list.length === 1 ? "imóvel" : "imóveis"} no catálogo · Fotos ilustrativas`,
+      `${list.length} ${list.length === 1 ? "imóvel" : "imóveis"} no catálogo${real ? "" : " · Fotos ilustrativas"}`,
       button("Fontes", "go:sources", false, "globe") +
         button("Novo imóvel", "newProperty", true, "plus"),
     ) +
     `<div class="filters">${searchBox("propSearch", "Imóvel, cidade, bairro ou fonte...", searchProp)}${select("propFilter", "Modalidade", opt(["Comprar", "Locação anual", "Temporada"], "Todas as modalidades"), propFilter)}<label class="check"><input type="checkbox" id="available" ${available ? "checked" : ""}>Só disponíveis</label></div>
-  <div class="grid3">${list.map((p) => `<article class="card property"><button data-action="property:${p.id}"><div>${photo(p)}${pStatus(p)}</div><div class="ptext"><span>${esc(p.intent === "Comprar" ? "Venda" : p.intent)} · ${esc(sourceById(p.sourceId)?.name || (p.demo ? "Exemplo" : "Próprio"))}</span><h2>${esc(p.title)}</h2><p>${icon("pin")}${esc([p.neighborhood, p.city].filter(Boolean).join(", "))}</p>${pFacts(p)}</div></button><div class="pfoot"><strong>${pPrice(p)}</strong>${btnIcon("edit", "editProperty:" + p.id, "Editar " + p.title)}${btnIcon("calendarPlus", "newAt:" + p.id, "Agendar visita")}</div></article>`).join("") || empty("Nenhum imóvel encontrado.", button("Limpar filtros", "go:properties"), "home")}</div>`
+  <div class="grid3">${list.map((p) => `<article class="card property"><button data-action="property:${p.id}"><div>${photo(p)}${pStatus(p)}</div><div class="ptext"><span>${p.code ? "Cód. " + esc(p.code) + " · " : ""}${esc(p.intent === "Comprar" ? "Venda" : p.intent)} · ${esc(sourceById(p.sourceId)?.name || (p.demo ? "Exemplo" : "Próprio"))}</span><h2>${esc(p.title)}</h2><p>${icon("pin")}${esc([p.neighborhood, p.city].filter(Boolean).join(", "))}</p>${pFacts(p)}</div></button><div class="pfoot"><strong>${pPrice(p)}</strong>${btnIcon("edit", "editProperty:" + p.id, "Editar " + p.title)}${btnIcon("calendarPlus", "newAt:" + p.id, "Agendar visita")}</div></article>`).join("") || (state.properties.length ? empty("Nenhum imóvel encontrado.", button("Limpar filtros", "go:properties"), "home") : empty("Cadastre o primeiro imóvel para o CRM sugerir aos clientes.", button("Novo imóvel", "newProperty", true, "plus"), "home"))}</div>`
   );
 }
 const facts = (rows) =>
@@ -905,10 +957,16 @@ const facts = (rows) =>
     .join("")}</dl>`;
 function propertyInfo(id) {
   let p = prop(id);
+  if (!p) return;
+  const botLink =
+    real && p.code && isCurrent(p) && p.intent !== "Temporada" && cloud.channel?.numero_exibicao
+      ? waLink(cloud.channel.numero_exibicao, `Olá! Tenho interesse no imóvel cód. ${p.code}`)
+      : "";
   modal(
     p.title,
     `${photo(p, "bigphoto")}<div class="section-head"><h2>${pPrice(p)}</h2>${pStatus(p)}</div>${pFacts(p)}${facts(
       [
+        ["Código", p.code],
         ["Modalidade", p.intent === "Comprar" ? "Venda" : p.intent],
         ["Cidade", p.city],
         ["Bairro", p.neighborhood],
@@ -917,7 +975,7 @@ function propertyInfo(id) {
         ["Conferência", p.checkedAt && displayDate(p.checkedAt)],
         ["Preço anterior", p.priceHistory?.length ? money(p.priceHistory.at(-1).old) : null],
       ],
-    )}${p.demo ? hint("Imóvel e foto de demonstração.") : p.sourceId && !isCurrent(p) ? hint("Confira o anúncio antes de recomendar este imóvel.", "warning") : ""}<div class="formactions">${sourceLink(p.url)}${button("Editar", "editProperty:" + id, false, "edit")}${button("Agendar visita", "newAt:" + id, true, "calendarPlus")}</div>`,
+    )}${p.demo ? hint("Imóvel e foto de demonstração.") : p.sourceId && !isCurrent(p) ? hint("Confira o anúncio antes de recomendar este imóvel.", "warning") : ""}<div class="formactions">${sourceLink(p.url)}${botLink ? button("Copiar link do WhatsApp", "copyLink:" + id, false, "link") : ""}${button("Editar", "editProperty:" + id, false, "edit")}${button("Agendar visita", "newAt:" + id, true, "calendarPlus")}</div>`,
   );
 }
 function sourcePage() {
@@ -989,6 +1047,7 @@ function visit(id) {
     p = prop(a.propertyId),
     l = lead(a.leadId),
     cancel = a.status === "Cancelada",
+    soon = !cancel && a.status !== "Realizada" && a.date >= nowDate(),
     done = a.status === "Realizada";
   modal(
     p?.title || "Visita a definir",
@@ -1000,13 +1059,17 @@ function visit(id) {
         ["Local", [p?.neighborhood, p?.city].filter(Boolean).join(", ")],
       ],
     )}
-  ${!cancel && !done ? `<div class="actions">${button("Conversa", "open:" + l.id, false, "messages")}${sourceLink(googleLink(a), "Copiar para Google Agenda ↗")}</div>` : ""}<div class="formactions">${cancel || done ? "" : button("Cancelar visita", "cancelVisit:" + id)}${button(cancel || done ? "Reagendar" : "Alterar", "reschedule:" + id, false, "edit")}${cancel || done ? "" : button(a.status === "Confirmada" ? "Concluir visita" : "Confirmar visita", "confirmVisit:" + id, true, "check")}</div>`,
+  ${!cancel && !done ? `<div class="actions">${button("Conversa", "open:" + l.id, false, "messages")}${sourceLink(googleLink(a), "Copiar para Google Agenda ↗")}${soon ? button("Escrever confirmação", "askVisit:" + id, false, "send") : ""}</div>` : ""}<div class="formactions">${cancel || done ? "" : button("Cancelar visita", "cancelVisit:" + id)}${button(cancel || done ? "Reagendar" : "Alterar", "reschedule:" + id, false, "edit")}${cancel || done ? "" : button(a.status === "Confirmada" ? "Concluir visita" : "Confirmar visita", "confirmVisit:" + id, true, "check")}</div>`,
   );
 }
 function newAppointment(leadId, propertyId, id) {
   if (!state.leads.length) return editLead();
-  const old = appointment(id),
-    date = old?.date || (page === "calendar" && calView === "week" ? calDate : nowDate()),
+  const source = appointment(id),
+    old = source?.status === "Realizada" ? null : source, // visita feita fica no histórico
+    minDate = nowDate();
+  if (source && !old) [leadId, propertyId, id] = [source.leadId, source.propertyId, undefined];
+  const wanted = old?.date || (page === "calendar" && calView === "week" ? calDate : minDate);
+  const date = wanted < minDate ? minDate : wanted,
     pid = old?.propertyId || propertyId || lead(leadId)?.memory?.propertyId;
   const c = state.calendarSettings,
     free = c.hours.find(
@@ -1039,11 +1102,13 @@ function newAppointment(leadId, propertyId, id) {
           "number",
           "required min=15 max=180",
         ) +
-        selectField("Status", "status", ["A confirmar", "Confirmada"], old?.status || "A confirmar") +
+        selectField("Status", "status", ["A confirmar", "Confirmada"], old?.status === "Confirmada" ? "Confirmada" : "A confirmar") +
         `<div class="full sub">${region()} · Os conflitos são verificados na agenda interna.</div>`,
       "Salvar visita",
     ),
     (f) => {
+      if (f.date < nowDate() || (f.date === nowDate() && f.time <= stamp()))
+        return toast("Essa data ou horário já passou.");
       if (!slotFree(f.date, f.time, +f.duration, id))
         return toast("Esse horário coincide com outra visita. Escolha um intervalo livre.");
       if (f.status === "Confirmada" && !f.propertyId)
@@ -1093,7 +1158,16 @@ function detailsContent(l) {
 }
 function threadBody(l) {
   const channel = lastChannel(l),
-    on = l.ai && state.aiEnabled && l.consent !== "Não deseja";
+    on = l.ai && state.aiEnabled && l.consent !== "Não deseja",
+    robot = real ? "Robô" : "LIA",
+    canToggle = real ? !!l.chatId && l.chatStatus !== "encerrada" : state.aiEnabled;
+  let day = "";
+  const separator = (m) => {
+    const d = msgDay(m);
+    if (!d || d === day) return "";
+    day = d;
+    return `<p class="daysep">${dayLabel(d)}</p>`;
+  };
   return `<div class="chathead">${btnIcon("back", "backChat", "Voltar", "chatback")}${avatar(l)}<button class="rowcontent" data-action="brief:${l.id}"><b>${esc(l.name)}</b><small>${leadChannels(
     l,
   )
@@ -1101,11 +1175,11 @@ function threadBody(l) {
     .join(
       " · ",
     )}</small></button>${btnIcon("brief", "brief:" + l.id, "Ficha do cliente", "briefbtn")}${btnIcon("calendarPlus", "newAppointment:" + l.id, "Agendar visita")}</div>
-  <div class="chatmode"><span>${icon(on ? "spark" : "hand")}${on ? "LIA ativa" : "Atendimento manual"} · Demo</span>${state.aiEnabled && l.consent !== "Não deseja" ? link(on ? "Assumir conversa" : "Ativar LIA", "toggleLeadAI:" + l.id, "") : ""}</div>
-  <div class="history">${l.messages.map((msg) => `<article class="bubble ${msg.from === "client" ? "in" : msg.from === "lia" ? "lia" : ""}"><small>${chanIcon(msg.channel)}${msg.from === "client" ? esc(l.name.split(" ")[0]) : msg.from === "lia" ? "LIA" : "Você"} · ${esc(channels[msg.channel])}</small><p>${esc(msg.text)}</p><time>${esc(msg.time)}</time></article>`).join("") || empty("Este cliente ainda não tem mensagens.", button("Simular entrada", "newIncoming:" + l.id))}</div>
+  <div class="chatmode"><span>${icon(on ? "spark" : "hand")}${on ? (real ? "Robô respondendo" : "LIA ativa") : "Atendimento manual"}${real ? "" : " · Demo"}</span>${canToggle && l.consent !== "Não deseja" ? link(on ? "Assumir conversa" : real ? "Devolver ao robô" : "Ativar LIA", "toggleLeadAI:" + l.id, "") : ""}${pending(l) && !on ? link("Marcar resolvida", "resolve:" + l.id, "check") : ""}</div>
+  <div class="history">${l.messages.map((msg) => `${separator(msg)}<article class="bubble ${msg.from === "client" ? "in" : msg.from === "lia" ? "lia" : ""}"><small>${chanIcon(msg.channel)}${msg.from === "client" ? esc(l.name.split(" ")[0]) : msg.from === "lia" ? robot : "Você"} · ${esc(channels[msg.channel])}${msg.note ? " · registro" : ""}</small><p>${esc(msg.text)}</p>${msg.media && msg.media !== "location" ? link("Abrir arquivo", "media:" + msg.id, "eye") : ""}${msg.failed ? `<p class="failed">Não entregue: ${esc(msg.failed)}</p>` : ""}<time>${esc(msg.time)}${{ entregue: " ✓✓", lida: " ✓✓ lida", enviada: " ✓" }[msg.delivery] || ""}</time></article>`).join("") || empty("Este cliente ainda não tem mensagens.", button(real ? "Registrar contato" : "Simular entrada", "newIncoming:" + l.id))}</div>
   <form class="composer" id="composer"><div class="composebar"><div class="seg">${[
     ["agent", "Responder"],
-    ["client", "Simular cliente"],
+    ["client", real ? "Registrar recebida" : "Simular cliente"],
   ]
     .map(
       ([k, v]) =>
@@ -1115,10 +1189,40 @@ function threadBody(l) {
   ${select(
     "sendChannel",
     "Canal",
-    (simulate ? Object.keys(channels) : leadChannels(l)).map((c) => [c, channels[c]]),
+    (simulate || real ? Object.keys(channels) : leadChannels(l)).map((c) => [c, channels[c]]),
     drafts.get(draftId())?.channel || channel,
   )}</div>
-  <div class="writebox">${!simulate ? btnIcon("home", "suggest:" + l.id, "Inserir imóvel no rascunho") : ""}<textarea rows="2" id="messageText" maxlength="3000" required aria-label="Mensagem" placeholder="${simulate ? "Escreva como cliente..." : "Escreva sua resposta..."}">${esc(drafts.get(draftId())?.text || "")}</textarea><button type="submit" title="Registrar mensagem simulada" aria-label="Registrar mensagem simulada" class="send">${icon("send")}</button></div><small>Simulação local · Sem envio externo</small></form>`;
+  <div class="writebox">${!simulate ? btnIcon("home", "suggest:" + l.id, "Inserir imóvel no rascunho") : ""}<textarea rows="2" id="messageText" maxlength="3000" required aria-label="Mensagem" placeholder="${simulate ? (real ? "Cole o que o cliente escreveu..." : "Escreva como cliente...") : "Escreva sua resposta..."}">${esc(drafts.get(draftId())?.text || "")}</textarea><button type="submit" title="${real ? "Enviar" : "Registrar mensagem simulada"}" aria-label="${real ? "Enviar" : "Registrar mensagem simulada"}" class="send">${icon("send")}</button></div><small id="route">${esc(real ? (simulate ? "Fica no histórico e atualiza a ficha. Nada é enviado." : routeHint(l, drafts.get(draftId())?.channel || channel)) : "Simulação local · Sem envio externo")}</small></form>`;
+}
+// Caminho de saída no modo real: API do robô, WhatsApp do aparelho ou só registro.
+const route = (l, ch) =>
+  ch !== "whatsapp" ? "note" : cloud.canSend(l) ? "api" : waLink(l.phone) ? "app" : "note";
+const routeHint = (l, ch) =>
+  ({
+    api: "Envia agora pelo número do robô.",
+    app: "Abre o seu WhatsApp com o texto pronto e registra aqui.",
+    note:
+      ch === "whatsapp"
+        ? "Cliente sem telefone: o texto será copiado e registrado aqui."
+        : `Copia o texto para você colar no ${channels[ch]} e registra aqui.`,
+  })[route(l, ch)];
+async function deliver(l, text, ch) {
+  const way = route(l, ch);
+  if (way === "api") {
+    await cloud.send(l, text);
+    l.ai = false;
+    l.handoff = false;
+    l.chatStatus = "humano";
+    return;
+  }
+  if (way === "app") window.open(waLink(l.phone, text), "_blank", "noopener");
+  else navigator.clipboard?.writeText(text).catch(() => {});
+  if (l.ai && l.chatId) await cloud.setBot(l, false);
+  l.messages.push(message("human", text, ch, { note: true }));
+  l.channels = [...new Set([...leadChannels(l), ch])];
+  l.handoff = false;
+  l.updated = Date.now();
+  save();
 }
 const draftId = () => selected + (simulate ? "-client" : "-human");
 function inbox() {
@@ -1132,31 +1236,55 @@ function inbox() {
     selected = l.id;
     simulate = false;
   }
-  return `<div class="inbox card ${mobileChat && l ? "inChat" : ""}"><section class="threads">${head("Conversas", btnIcon("plus", "newIncoming", "Simular entrada", "addthread"))}${searchBox("inboxSearch", "Buscar conversa...", query)}${select("filter", "Filtrar conversas", [["all", "Todos os canais"], ["pending", "Aguardando resposta"], ...Object.entries(channels)], filter)}
-  <div class="threadlist">${list.map((l) => convoRow(l, true)).join("") || empty("Sem conversas neste filtro.", button("Limpar filtros", "go:inbox"), "search")}</div>${button("Simular entrada", "newIncoming", false, "messages")}</section>
+  return `<div class="inbox card ${mobileChat && l ? "inChat" : ""}"><section class="threads">${head("Conversas", btnIcon("plus", "newIncoming", real ? "Registrar contato" : "Simular entrada", "addthread"))}${searchBox("inboxSearch", "Buscar conversa...", query)}${select("filter", "Filtrar conversas", [["all", "Todos os canais"], ["pending", "Aguardando resposta"], ...Object.entries(channels)], filter)}
+  <div class="threadlist">${list.map((l) => convoRow(l, true)).join("") || empty("Sem conversas neste filtro.", button("Limpar filtros", "go:inbox"), "search")}</div>${button(real ? "Registrar contato" : "Simular entrada", "newIncoming", false, "messages")}</section>
   <section class="conversation">${l ? threadBody(l) : empty("Selecione uma conversa.", "", "messages")}</section><aside class="details">${l ? detailsContent(l) : ""}</aside></div>`;
 }
-function send(e) {
+function linkSentProperty(l, text, draft) {
+  const attached = prop(drafts.get(draft)?.propertyId);
+  if (attached && text.includes(listingText(attached))) {
+    let m = memory(l);
+    m.presented = [...new Set([...m.presented, attached.id])];
+    m.propertyId = attached.id;
+    m.offeredPrices ??= {};
+    m.offeredPrices[attached.id] = attached.price;
+    if (stages.indexOf(l.stage) < 2) l.stage = stages[2];
+  }
+}
+let sending = false;
+async function send(e) {
   e.preventDefault();
+  if (sending) return;
   const l = lead(selected),
     text = $("#messageText").value.trim(),
     channel = $("#sendChannel").value;
   if (!text) return toast("Escreva uma mensagem.");
+  if (real) {
+    const draft = draftId();
+    sending = true;
+    $("#composer .send").disabled = true;
+    try {
+      if (simulate) receiveNote(l, text, channel);
+      else {
+        await deliver(l, text, channel);
+        linkSentProperty(l, text, draft);
+        save();
+      }
+      drafts.delete(draft);
+    } catch (error) {
+      toast(error.message);
+    }
+    sending = false;
+    render();
+    return $("#messageText")?.focus({ preventScroll: true });
+  }
   if (simulate) receive(l, text, channel);
   else {
-    l.messages.push({ from: "human", text, channel, time: stamp(), simulated: true });
+    l.messages.push(message("human", text, channel, { simulated: true }));
     l.updated = Date.now();
     l.ai = false;
     l.handoff = false;
-    const attached = prop(drafts.get(draftId())?.propertyId);
-    if (attached && text.includes(listingText(attached))) {
-      let m = memory(l);
-      m.presented = [...new Set([...m.presented, attached.id])];
-      m.propertyId = attached.id;
-      m.offeredPrices ??= {};
-      m.offeredPrices[attached.id] = attached.price;
-      if (stages.indexOf(l.stage) < 2) l.stage = stages[2];
-    }
+    linkSentProperty(l, text, draftId());
     save();
   }
   drafts.delete(draftId());
@@ -1172,7 +1300,7 @@ function suggest(id) {
     `<button class="suggest" data-action="insert:${p.id}">${photo(p)}<span class="rowcontent"><b>${esc(p.title)}</b><small>${esc(p.city)} · ${pPrice(p)}</small></span>${icon("plus")}</button>`;
   modal(
     "Inserir no rascunho",
-    `<p class="sub">Revise a mensagem antes de registrar a simulação.</p>${matches.length ? "<h3>Compatíveis com a busca</h3>" + matches.map(item).join("") : ""}${rest.length ? "<h3>Outros disponíveis</h3>" + rest.map(item).join("") : ""}${rest.length + matches.length ? "" : empty("Sem imóveis verificados.")}`,
+    `<p class="sub">Revise a mensagem antes de enviar.</p>${matches.length ? "<h3>Compatíveis com a busca</h3>" + matches.map(item).join("") : ""}${rest.length ? "<h3>Outros disponíveis</h3>" + rest.map(item).join("") : ""}${rest.length + matches.length ? "" : empty("Sem imóveis verificados.")}`,
   );
 }
 function followups() {
@@ -1200,7 +1328,7 @@ function followups() {
         ],
         followFilter,
       ),
-    )}${visible.map(({ l, date, day }) => `<div class="followrow"><button class="person" data-action="open:${l.id}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.intent)} · ${esc(l.city || "Sem cidade")}</small></span></button><span>D+${day} · ${shortDate(date)}</span>${pill(l.consent === "Autorizado" ? "Autorizado" : "Sem permissão", l.consent === "Autorizado" ? "green" : "")} ${l.consent === "Autorizado" ? button("Revisar mensagem", "draftFollowup:" + l.id, false, "edit") : button("Ver ficha", "editLead:" + l.id, false, "brief")}</div>`).join("") || empty("Não há retornos neste filtro.")}</section>${hint("Apenas contatos autorizados recebem sugestões de rascunho. Uma recusa encerra os retornos. Nenhuma mensagem é enviada externamente.")}`
+    )}${visible.map(({ l, date, day }) => `<div class="followrow"><button class="person" data-action="open:${l.id}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.intent)} · ${esc(l.city || "Sem cidade")}</small></span></button><span>D+${day} · ${shortDate(date)}</span>${pill(l.consent === "Autorizado" ? "Autorizado" : "Sem permissão", l.consent === "Autorizado" ? "green" : "")} ${l.consent === "Autorizado" ? button("Revisar mensagem", "draftFollowup:" + l.id, false, "edit") : button("Ver ficha", "editLead:" + l.id, false, "brief")}</div>`).join("") || empty("Não há retornos neste filtro.")}</section>${hint("Apenas contatos autorizados recebem sugestões de rascunho. Uma recusa encerra os retornos. " + (real ? "Você revisa cada mensagem antes de enviar." : "Nenhuma mensagem é enviada externamente."))}`
   );
 }
 
@@ -1214,6 +1342,14 @@ channelDetails.ai = [
   ],
 ];
 function integrations() {
+  const connected = real && cloud.channel;
+  if (real)
+    return (
+      title("Integrações", "O que está ligado ao seu CRM.") +
+      `<div class="two"><article class="card panel provider"><div class="section-head">${chanIcon("whatsapp")}${pill(connected ? "Conectado" : "Pendente", connected ? "green" : "amber")}</div><h2>WhatsApp</h2><p>${connected ? `Robô no número ${esc(connected.numero_exibicao || connected.nome || "cadastrado")}. As conversas chegam aqui sozinhas.` : "Conecte o número em Ajustes, no Cotidiana Atende. Até lá, as respostas abrem no seu WhatsApp com o texto pronto."}</p><div class="actions">${sourceLink(ATENDE, "Abrir Cotidiana Atende ↗")}</div></article>
+  <article class="card panel provider"><div class="section-head">${icon("calendar")}${pill("Cópia manual")}</div><h2>Google Agenda</h2><p>Em cada visita, use “Copiar para Google Agenda”. Mudanças feitas lá não voltam para o CRM.</p></article>
+  <article class="card panel provider"><div class="section-head">${chanIcon("instagram")}${pill("Registro manual")}</div><h2>Instagram, Facebook e e-mail</h2><p>Use “Registrar contato” e cole a mensagem do cliente. O CRM preenche a ficha com cidade, valor, quartos e tipo.</p><div class="actions">${button("Registrar contato", "newIncoming", false, "messages")}</div></article></div>`
+    );
   return (
     title("Integrações", "Confira o que falta para ativar cada serviço.") +
     hint(
@@ -1228,7 +1364,21 @@ function integrations() {
       .join("")}</div>`
   );
 }
+const ATENDE = "https://cotidiana-atende.netlify.app/";
 function lia() {
+  if (real) {
+    const chats = state.leads.filter((l) => l.chatId),
+      waiting = chats.filter((l) => l.handoff).length;
+    return (
+      title("Robô do WhatsApp", "Faz a triagem e passa o cliente pronto para você.") +
+      `<div class="two"><section class="card panel">${head("Agora", pill(cloud.channel ? "Ligado" : "Sem número", cloud.channel ? "green" : "amber"))}${facts([
+        ["Com o robô", String(chats.filter((l) => l.ai).length)],
+        ["Esperando você", String(waiting)],
+        ["Com você", String(chats.filter((l) => l.chatStatus === "humano").length)],
+      ])}<div class="actions">${button("Ver pendentes", "pending", true, "messages")}</div></section>
+  <section class="card panel">${head("Roteiro e número")}<p>As perguntas do robô, as respostas rápidas e o número conectado ficam no Cotidiana Atende, com o mesmo login.</p><div class="actions">${sourceLink(ATENDE, "Abrir Cotidiana Atende ↗")}</div></section></div>`
+    );
+  }
   return (
     title(
       "Assistente LIA",
@@ -1252,6 +1402,19 @@ function lia() {
 const demoText =
   "Os dados ficam neste navegador. Use informações fictícias. A LIA simula respostas por regras locais, sem envio a clientes. As fontes exigem conferência manual e o Google Agenda recebe cópias que você salvar.";
 function settings() {
+  if (real)
+    return (
+      title("Configurações", cloud.company.nome) +
+      `<div class="two"><section class="card panel">${head("Preferências")}${[
+        ["calendarSettings", "calendar", region(), "Horários e duração das visitas"],
+        ["followupSettings", "history", "Follow-ups", state.followupDays.join(", ") + " dias"],
+        ["go:integrations", "plug", "Integrações", "WhatsApp, agenda e outros canais"],
+      ]
+        .map(shortcut)
+        .join(
+          "",
+        )}</section><section class="card panel">${head("Conta e dados")}<p>${esc(cloud.account)}</p><p class="sub">Os dados ficam no seu banco e só aparecem com login.</p><div class="actions">${button("Baixar cópia (JSON)", "export", false, "download")}${button("Sair", "signOut", false, "logout")}</div></section></div>`
+    );
   return (
     title("Configurações", "Preferências deste navegador.") +
     `<div class="two"><section class="card panel">${head("Preferências")}${[
@@ -1263,7 +1426,7 @@ function settings() {
       .map(shortcut)
       .join(
         "",
-      )}</section><section class="card panel">${head("Dados de demonstração")}<p>${demoText}</p>${button("Exportar dados em JSON", "export", false, "download")}</section></div>`
+      )}</section><section class="card panel">${head("Dados de demonstração")}<p>${demoText}</p><div class="actions">${button("Exportar dados em JSON", "export", false, "download")}${button("Importar cópia", "import", false, "save")}${button("Restaurar exemplo", "askReset", false, "undo")}</div></section></div>`
   );
 }
 function shortcut([action, i, t, desc]) {
@@ -1271,7 +1434,7 @@ function shortcut([action, i, t, desc]) {
 }
 const quick = [
   ["newLead", "userPlus", "Novo cliente"],
-  ["newIncoming", "messages", "Simular entrada"],
+  ["newIncoming", "messages", "Registrar ou simular contato"],
   ["newAppointment", "calendarPlus", "Agendar visita"],
   ["newProperty", "home", "Novo imóvel"],
 ];
@@ -1343,7 +1506,7 @@ function setStatus(id, status) {
   toast("Visita atualizada na agenda interna.");
 }
 function doAction(action) {
-  let [cmd, id] = action.split(":");
+  let [cmd, id, extra] = action.split(":");
   if ($modal.open && cmd !== "more") closeModal();
   switch (cmd) {
     case "go":
@@ -1372,12 +1535,12 @@ function doAction(action) {
     case "demo":
       return modal(
         "Modo demonstração",
-        `<p>${demoText}</p><div class="actions">${button("Ver integrações", "go:integrations")}${button("Testar LIA", "go:lia", true, "spark")}</div>`,
+        `<p>${demoText}</p><div class="actions">${button("Ver integrações", "go:integrations")}${button("Testar LIA", "go:lia", true, "spark")}${cloud.configured ? button("Entrar no CRM real", "login", false, "user") : ""}</div>`,
       );
     case "profile":
       return modal(
         "Meu perfil",
-        `<div class="brandblock"><img alt="Rodrigo Amaral · Corretor de imóveis" src="logo-rodrigo-amaral.webp"><p>CRECI/MS 6256</p></div>${shortcut(["go:settings", "config", "Configurações"])}${shortcut(["demo", "eye", "Modo demonstração"])}`,
+        `<div class="brandblock"><img alt="Rodrigo Amaral · Corretor de imóveis" src="logo-rodrigo-amaral.webp"><p>CRECI/MS 6256</p></div>${shortcut(["go:settings", "config", "Configurações"])}${real ? shortcut(["signOut", "logout", "Sair", cloud.account]) : shortcut(["demo", "eye", "Modo demonstração"])}`,
       );
     case "active":
       go("leads");
@@ -1409,7 +1572,55 @@ function doAction(action) {
       selected = id;
       mobileChat = true;
       simulate = false;
+      if (real) cloud.openThread(lead(id));
       break;
+    case "login":
+      sessionStorage.removeItem("demo");
+      return boot();
+    case "startDemo":
+      sessionStorage.setItem("demo", "1");
+      return render();
+    case "signOut":
+      return cloud.signOut().catch((e) => toast(e.message));
+    case "askRemove":
+      return askRemove(id, extra);
+    case "removeNow":
+      return removeNow(id, extra);
+    case "askReset":
+      return modal(
+        "Restaurar os dados de exemplo?",
+        `<p>O que você cadastrou neste navegador será apagado. Exporte antes se quiser guardar.</p><div class="formactions">${button("Voltar", "closeModal")}${button("Restaurar exemplo", "resetNow", true)}</div>`,
+      );
+    case "resetNow":
+      restoreDemo();
+      go("dashboard");
+      return toast("Dados de exemplo restaurados.");
+    case "import":
+      return importFile();
+    case "copyLink": {
+      const url = waLink(
+        cloud.channel.numero_exibicao,
+        `Olá! Tenho interesse no imóvel cód. ${prop(id).code}`,
+      );
+      return navigator.clipboard
+        .writeText(url)
+        .then(() => toast("Link copiado. Cole na bio, no post ou no story."))
+        .catch(() => modal("Link do WhatsApp", `<p>${esc(url)}</p>`));
+    }
+    case "media":
+      return openMedia(id);
+    case "askVisit": {
+      const a = appointment(id),
+        l = lead(a.leadId),
+        p = prop(a.propertyId);
+      selected = l.id;
+      simulate = false;
+      drafts.set(l.id + "-human", {
+        text: `Oi, ${l.name.split(" ")[0]}! Confirmando nossa visita${p ? ` ao imóvel ${p.title}` : ""}: ${displayDate(a.date)}, às ${a.time}. Posso contar com você?`,
+        channel: lastChannel(l),
+      });
+      return openThread(l.id);
+    }
     case "backChat":
       mobileChat = false;
       break;
@@ -1441,8 +1652,29 @@ function doAction(action) {
       $("#f-message").value =
         "Quero comprar uma casa em Itapoá, com três quartos, até 600 mil. Vou financiar.";
       return;
+    case "resolve": {
+      const l = lead(id);
+      l.doneAt = new Date().toISOString();
+      const waiting = real && l.handoff && l.chatId;
+      l.handoff = false;
+      save();
+      if (waiting) cloud.setBot(l, false).catch((e) => toast(e.message));
+      toast("Conversa resolvida. Volta a ficar pendente se o cliente escrever.");
+      break;
+    }
     case "toggleLeadAI":
+      if (real) {
+        const l = lead(id);
+        return cloud
+          .setBot(l, !l.ai)
+          .then(() => {
+            render();
+            toast(l.ai ? "O robô voltou a responder." : "Você assumiu esta conversa.");
+          })
+          .catch((e) => toast(e.message));
+      }
       lead(id).ai = !lead(id).ai;
+      if (lead(id).ai) lead(id).handoff = false;
       save();
       toast(lead(id).ai ? "LIA ativada para esta conversa." : "Você assumiu esta conversa.");
       break;
@@ -1540,7 +1772,7 @@ document.addEventListener("click", (e) => {
   if (e.target === $modal) closeModal();
 });
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !$modal.open) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !$modal.open && $(".shell")) {
     e.preventDefault();
     doAction("search");
   }
@@ -1598,7 +1830,9 @@ document.addEventListener("change", (e) => {
       filter = val;
       break;
     case "sendChannel":
-      return cacheDraft();
+      cacheDraft();
+      if (real && !simulate) $("#route").textContent = routeHint(lead(selected), val);
+      return;
     case "jump":
       if (val)
         $("#lane" + val).scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
@@ -1650,4 +1884,166 @@ document.addEventListener("drop", (e) => {
     move(e.dataTransfer.getData("text/plain"), c.dataset.drop);
   }
 });
-render();
+
+// ---------------------------------------------------------------- excluir, importar, arquivos
+function askRemove(kind, id) {
+  const item = { lead, property: prop, source: sourceById }[kind](id);
+  const detail = {
+    lead: `A ficha, as visitas${real && item.contactId ? ", as conversas do WhatsApp" : ""} e o histórico serão apagados.`,
+    property: "O imóvel sai do catálogo. As visitas ficam na agenda, sem o imóvel.",
+    source: "Os imóveis vinculados continuam no catálogo, como captação própria.",
+  }[kind];
+  modal(
+    `Excluir ${item.name || item.title}?`,
+    `<p>${detail} Não dá para desfazer.</p><div class="formactions">${button("Voltar", "closeModal", true)}${button("Excluir", `removeNow:${kind}:${id}`).replace('class="btn ', 'class="btn danger ')}</div>`,
+  );
+}
+async function removeNow(kind, id) {
+  try {
+    if (real && kind !== "source") await cloud.remove(kind, id);
+  } catch (e) {
+    return toast(e.message);
+  }
+  if (kind === "lead") {
+    state.leads = state.leads.filter((l) => l.id !== id);
+    state.appointments = state.appointments.filter((a) => a.leadId !== id);
+    if (selected === id) selected = state.leads[0]?.id;
+    mobileChat = false;
+  }
+  if (kind === "property") {
+    state.properties = state.properties.filter((p) => p.id !== id);
+    state.appointments.forEach((a) => a.propertyId === id && (a.propertyId = ""));
+    state.leads.forEach((l) => {
+      const m = memory(l);
+      m.presented = m.presented.filter((x) => x !== id);
+      if (m.propertyId === id) m.propertyId = "";
+    });
+  }
+  if (kind === "source") {
+    state.sources = state.sources.filter((s) => s.id !== id);
+    state.properties.forEach((p) => p.sourceId === id && (p.sourceId = ""));
+  }
+  save();
+  render();
+  toast("Excluído.");
+}
+function importFile() {
+  const input = Object.assign(document.createElement("input"), { type: "file", accept: ".json" });
+  input.onchange = async () => {
+    try {
+      if (!restoreDemo(JSON.parse(await input.files[0].text()))) throw 0;
+      go("dashboard");
+      toast("Cópia importada.");
+    } catch {
+      toast("Esse arquivo não é uma cópia do CRM.");
+    }
+  };
+  input.click();
+}
+async function openMedia(id) {
+  const kind = lead(selected).messages.find((m) => m.id === id)?.media;
+  modal("Arquivo recebido", '<p id="mediaBox">Carregando...</p>');
+  try {
+    const url = await cloud.media(id);
+    const box = $("#mediaBox");
+    if (!box) return URL.revokeObjectURL(url);
+    box.innerHTML =
+      kind === "audio"
+        ? `<audio controls src="${url}"></audio>`
+        : kind === "video"
+          ? `<video controls playsinline src="${url}"></video>`
+          : kind === "document"
+            ? `<a class="btn" href="${url}" download="documento-recebido">Baixar documento</a>`
+            : `<img alt="Foto enviada pelo cliente" src="${url}">`;
+  } catch (e) {
+    if ($("#mediaBox")) $("#mediaBox").textContent = e.message;
+  }
+}
+
+// ---------------------------------------------------------------- início e login
+// Redesenha com dados novos sem tirar o cursor de onde a pessoa está digitando.
+function refresh() {
+  const el = document.activeElement,
+    id = el?.closest("#app") && el.id,
+    caret = [el?.selectionStart, el?.selectionEnd],
+    history = $(".history"),
+    up = history && history.scrollHeight - history.scrollTop - history.clientHeight > 60,
+    top = history?.scrollTop;
+  if (el?.tagName === "SELECT") return;
+  if (selected && !lead(selected)) {
+    selected = state.leads[0]?.id;
+    mobileChat = false;
+  }
+  render();
+  if (up && $(".history")) $(".history").scrollTop = top;
+  const again = id && document.getElementById(id);
+  if (again) {
+    again.focus({ preventScroll: true });
+    if (caret[0] != null && again.setSelectionRange) again.setSelectionRange(...caret);
+  }
+}
+const gate = (content) => {
+  $("#app").innerHTML =
+    `<main class="gate"><section class="card"><img src="logo-rodrigo-amaral.webp" alt="Rodrigo Amaral · Corretor de imóveis" width="132" height="132">${content}</section></main>`;
+};
+function loginScreen(error = "") {
+  document.title = "Entrar · Rodrigo Amaral";
+  gate(
+    `<h1>Entrar no CRM</h1><form id="login">${field("E-mail", "email", "", "email", 'required autocomplete="username"')}${field("Senha", "password", "", "password", 'required autocomplete="current-password"')}<p id="loginError" role="alert">${esc(error)}</p><button class="btn primary" type="submit">Entrar</button></form><p class="sub">Use o mesmo login do Cotidiana Atende.</p>${link("Ver demonstração", "startDemo", "eye")}`,
+  );
+  $("#login").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget)),
+      submit = $("#login [type=submit]");
+    submit.disabled = true;
+    submit.textContent = "Entrando...";
+    try {
+      await cloud.signIn(f.email.trim(), f.password);
+    } catch (err) {
+      $("#loginError").textContent = err.message;
+      submit.disabled = false;
+      submit.textContent = "Entrar";
+      return;
+    }
+    openCompany();
+  };
+}
+async function openCompany() {
+  gate("<p>Carregando seus dados...</p>");
+  try {
+    await cloud.start();
+  } catch (e) {
+    gate(
+      `<h1>Quase lá</h1><p role="alert">${esc(e.message)}</p><div class="actions">${button("Tentar de novo", "login", true)}${button("Sair", "signOut")}</div>`,
+    );
+    return;
+  }
+  real = true;
+  nav.find((n) => n[0] === "lia")[2] = "Robô do WhatsApp";
+  nav.find((n) => n[0] === "lia")[1] = "bot";
+  selected = recent()[0]?.id;
+  calDate = nowDate();
+  go("dashboard");
+}
+async function boot() {
+  let demo = !cloud.configured;
+  try {
+    demo ||= sessionStorage.getItem("demo") === "1";
+  } catch {}
+  if (demo) return render();
+  gate("<p>Abrindo...</p>");
+  try {
+    const session = await cloud.connect((kind, text) => {
+      if (!real) return;
+      if (kind === "data") refresh();
+      else toast(text);
+    });
+    if (session) openCompany();
+    else loginScreen();
+  } catch {
+    gate(
+      `<h1>Sem conexão</h1><p>Confira a internet e tente de novo.</p>${button("Tentar de novo", "login", true)}`,
+    );
+  }
+}
+boot();
