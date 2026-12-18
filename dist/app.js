@@ -1007,7 +1007,7 @@ const msgWhen = (m) => {
 };
 function convoRow(l, asThread = false) {
   const msg = last(l);
-  return `<button class="conv-row ${asThread && selected === l.id ? "selected" : ""}" data-action="${asThread ? "thread" : "open"}:${esc(l.id)}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.handoff ? "Aguardando você · " + (msg?.text || "") : msg ? (msg.from === "client" ? "" : msg.from === "lia" ? "LIA · " : "Você · ") + msg.text : "Sem mensagens")}</small></span><span class="msgtime">${esc(msgWhen(msg))}${pending(l) ? '<i aria-label="Pendente"></i>' : ""}</span></button>`;
+  return `<button class="conv-row ${asThread && selected === l.id ? "selected" : ""}" data-action="${asThread ? "thread" : "open"}:${esc(l.id)}">${avatar(l, true)}<span class="rowcontent"><b>${esc(l.name)}</b><small>${esc(l.handoff ? "Aguardando você · " + (msg?.text || "") : msg ? (msg.from === "client" ? "" : msg.from === "lia" ? (real ? "Robô · " : "LIA · ") : "Você · ") + msg.text.replace(/\*([^*\n]+)\*/g, "$1") : "Sem mensagens")}</small></span><span class="msgtime">${esc(msgWhen(msg))}${pending(l) ? '<i aria-label="Pendente"></i>' : ""}</span></button>`;
 }
 function apptRow(a, compact = false) {
   const p = prop(a.propertyId),
@@ -1341,7 +1341,7 @@ function threadBody(l) {
       " · ",
     )}</small></button>${btnIcon("brief", "brief:" + l.id, "Ficha do cliente", "briefbtn")}${btnIcon("calendarPlus", "newAppointment:" + l.id, "Agendar visita")}</div>
   <div class="chatmode"><span>${icon(on ? "spark" : "hand")}${on ? (real ? "Robô respondendo" : "LIA ativa") : "Atendimento manual"}${real ? "" : " · Demo"}</span>${canToggle && l.consent !== "Não deseja" ? link(on ? "Assumir conversa" : real ? "Devolver ao robô" : "Ativar LIA", "toggleLeadAI:" + l.id, "") : ""}${pending(l) && !on ? link("Marcar resolvida", "resolve:" + l.id, "check") : ""}</div>
-  <div class="history">${l.messages.map((msg) => `${separator(msg)}<article class="bubble ${msg.from === "client" ? "in" : msg.from === "lia" ? "lia" : ""}"><small>${chanIcon(msg.channel)}${msg.from === "client" ? esc(l.name.split(" ")[0]) : msg.from === "lia" ? robot : "Você"} · ${esc(channels[msg.channel])}${msg.note ? " · registro" : ""}</small><p>${esc(msg.text)}</p>${msg.media && msg.media !== "location" ? link("Abrir arquivo", "media:" + msg.id, "eye") : ""}${msg.failed ? `<p class="failed">Não entregue: ${esc(msg.failed)}</p>` : ""}<time>${esc(msg.time)}${{ entregue: " ✓✓", lida: " ✓✓ lida", enviada: " ✓" }[msg.delivery] || ""}</time></article>`).join("") || empty("Este cliente ainda não tem mensagens.", button(real ? "Registrar contato" : "Simular entrada", "newIncoming:" + l.id))}</div>
+  <div class="history">${l.messages.map((msg) => `${separator(msg)}<article class="bubble ${msg.from === "client" ? "in" : msg.from === "lia" ? "lia" : ""}"><small>${chanIcon(msg.channel)}${msg.from === "client" ? esc(l.name.split(" ")[0]) : msg.from === "lia" ? robot : "Você"} · ${esc(channels[msg.channel])}${msg.note ? " · registro" : ""}</small><p>${esc(msg.text).replace(/\*([^*\n]+)\*/g, "<b>$1</b>")}</p>${msg.media && msg.media !== "location" ? link("Abrir arquivo", "media:" + msg.id, "eye") : ""}${msg.failed ? `<p class="failed">Não entregue: ${esc(msg.failed)}</p>` : ""}<time>${esc(msg.time)}${{ entregue: " ✓✓", lida: " ✓✓ lida", enviada: " ✓" }[msg.delivery] || ""}</time></article>`).join("") || empty("Este cliente ainda não tem mensagens.", button(real ? "Registrar contato" : "Simular entrada", "newIncoming:" + l.id))}</div>
   <form class="composer" id="composer"><div class="composebar"><div class="seg">${[
     ["agent", "Responder"],
     ["client", real ? "Registrar recebida" : "Simular cliente"],
@@ -1599,13 +1599,15 @@ function shortcut([action, i, t, desc]) {
 }
 const quick = [
   ["newLead", "userPlus", "Novo cliente"],
-  ["newIncoming", "messages", "Registrar ou simular contato"],
+  ["newIncoming", "messages", "Simular entrada"],
   ["newAppointment", "calendarPlus", "Agendar visita"],
   ["newProperty", "home", "Novo imóvel"],
   ["importProperty", "link", "Importar imóvel por link"],
 ];
+const quickList = () =>
+  quick.map((q) => shortcut(real && q[0] === "newIncoming" ? [q[0], q[1], "Registrar contato"] : q)).join("");
 function results(q = "") {
-  if (!q.trim()) return quick.map(shortcut).join("");
+  if (!q.trim()) return quickList();
   const hits = [
     ...state.leads
       .filter((l) => inList(q, l.name, l.city, l.phone, l.email, ...l.messages.map((m) => m.text)))
@@ -1697,7 +1699,7 @@ function doAction(action) {
         "searchmodal",
       );
     case "quick":
-      return modal("Acesso rápido", quick.map(shortcut).join(""));
+      return modal("Acesso rápido", quickList());
     case "demo":
       return modal(
         "Modo demonstração",

@@ -379,9 +379,29 @@ const RELATED =
 
 const JUNK =
   /logo|icon|avatar|sprite|banner|favicon|placeholder|footer|header|whatsapp|badge|selo|profile|perfil|corretor|agente|loading|blank|pixel|captcha|maps?\b|\.svg|\.gif|hero-/i;
-function photosOf(html, url, meta, ld) {
-  // JSON embutido escapa as barras: https:\/\/ ou https:\u002F\u002F
-  const raw = decode(html).replace(/\\u002f/gi, "/").replace(/\\+\//g, "/").replace(/\\u0026/gi, "&").replace(/\\+"/g, '"');
+// JSON embutido escapa barras, aspas e acentos: https:\/\/, \", \u00e7
+const unescape = (html) =>
+  decode(html)
+    .replace(/\\+u([0-9a-f]{4})/gi, (_, h) => codePoint(parseInt(h, 16)))
+    .replace(/\\+\//g, "/")
+    .replace(/\\+"/g, '"');
+const PORTAL =
+  /simul(e|ador|a[cç])|parcelas|cookies?|lgpd|privacidade|termos de uso|n[aã]o se responsabiliza|javascript|cadastre|newsletter|milhares de|seu sonho|anuncie|https?:\/\/|function|className/i;
+// Muitos portais guardam a descrição só no JSON que monta a página
+function hiddenDescription(raw) {
+  const about = /\b(casa|im[oó]vel|apartamento|terreno|lote|sobrado|quartos?|su[ií]tes?|sala|cozinha|garagem|bairro|localiza\w*|[aá]rea|quintal|banheiros?)\b/gi;
+  let best = "",
+    top = 3;
+  for (const pattern of [/"((?:[^"\\]|\\.){90,4000})"/g, /:T[0-9a-f]+,((?:(?!\n?[0-9a-f]+:[\["{I$])[^"]){90,4000})/g])
+    for (const m of raw.matchAll(pattern)) {
+      const text = m[1].replace(/\\+r/g, "").replace(/\\+n/g, "\n").trim();
+      if (PORTAL.test(text) || /[{}<>=;$\[\]]{2,}|":|:T[0-9a-f]+,/.test(text) || text.split(/\s+/).length < 15) continue;
+      const score = new Set((text.match(about) || []).map(plain)).size;
+      if (score > top || (score === top && text.length > best.length)) [best, top] = [text, score];
+    }
+  return best;
+}
+function photosOf(raw, url, meta, ld) {
   const list = [];
   const add = (value, trusted = false) => {
     if (!value || /^data:/.test(value)) return;
@@ -476,15 +496,16 @@ export function extrairPagina(html, url) {
 
   const paragraphs = main
     .split("\n")
-    .filter((l) => l.length > 90 && !/cookies?|lgpd|privacidade|termos de uso|n[aã]o se responsabiliza|javascript/i.test(l));
+    .filter((l) => l.length > 90 && !PORTAL.test(l));
+  const raw = unescape(html);
   const title = h1.length > 5 && h1.length <= 140 ? h1 : strip(ld.title || social || pageTitle);
   const ficha = build({
     title,
     head: [pageTitle, social, summary, h1].filter(Boolean).join("\n"),
     url: new URL(url).pathname,
     text,
-    description: paragraphs.slice(0, 4).join("\n") || ld.description || summary,
+    description: paragraphs.slice(0, 4).join("\n") || ld.description || hiddenDescription(raw) || summary,
     ld: { ...ld, price: ld.price || meta["product:price:amount"] || meta["og:price:amount"] },
   });
-  return { ficha, fotos: photosOf(html, url, meta, ld) };
+  return { ficha, fotos: photosOf(raw, url, meta, ld) };
 }

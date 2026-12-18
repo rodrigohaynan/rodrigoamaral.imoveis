@@ -37,6 +37,20 @@ assert.equal(info.fotos.length, 3);
 assert(info.fotos.every((f) => f.includes("/656376/")));
 console.log("Página com valor antes do rótulo, contatos removidos e fotos só do anúncio");
 
+// Descrição que só existe no JSON da página, com texto do portal por perto
+for (const corpo of [
+  String.raw`<script>push([1,"{\"children\":\"Casa muito bem localizada, com garagem coberta, sala de estar, cozinha ampla, lavanderia e tr\u00eas su\u00edtes com arm\u00e1rios.\\nFica em rua tranquila. (67) 99999-1234\"}"])</script>`,
+  `<script>push([1,"2a:T1f4,Casa muito bem localizada, com garagem coberta, sala de estar, cozinha ampla, lavanderia e três suítes com armários. Fica em rua tranquila.2b:[1]"])</script>`,
+]) {
+  const { ficha } = extrairPagina(
+    `<h1>Casa no Centro</h1><p>R$ 300.000</p><p>Simule e descubra as melhores condições para realizar seu sonho com o simulador financeiro do portal, é rápido e gratuito.</p>${corpo}`,
+    "https://p.com/imovel/1",
+  );
+  assert(/^Casa muito bem localizada/.test(ficha.notes) && /três suítes/.test(ficha.notes) && /rua tranquila/.test(ficha.notes), ficha.notes);
+  assert(!/Simule|99999|2b:/.test(ficha.notes), ficha.notes);
+}
+console.log("Descrição embutida no código da página");
+
 const rotulo = extrairPagina(
   `<script type="application/ld+json">{"@type":"Product","image":["https://c.com/a/u1/f1.jpg","https://c.com/a/u2/f2.jpg"],"offers":{"price":"2500.00"}}</script>
   <h1>Apartamento para alugar no Centro</h1><p>Centro, Dourados - MS</p><p>Quartos</p><p>2</p><p>Banheiros</p><p>1</p><p>Área útil</p><p>65 m²</p><p>Área total</p><p>80 m²</p>

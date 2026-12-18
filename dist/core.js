@@ -22,8 +22,7 @@ const $ = (s) => document.querySelector(s),
       minute: "2-digit",
     }),
   initials = (s) =>
-    s
-      .trim()
+    (s.replace(/[^\p{L}\p{N}\s]/gu, "").trim() || "?")
       .split(/\s+/)
       .slice(0, 2)
       .map((x) => x[0])
