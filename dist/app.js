@@ -218,6 +218,7 @@ function editProperty(id, sourceId = "", draft = null) {
   modal(
     id ? "Editar imóvel" : draft ? "Revisar imóvel importado" : "Cadastrar imóvel",
     form(
+      (draft?.hint ? `<div class="full">${hint(draft.hint)}</div>` : "") +
       field("Título do imóvel", "title", p.title, "text", "required maxlength=120", true) +
         (real
           ? field("Código (usado no WhatsApp)", "code", p.code || cloud.nextCode(), "text", "required maxlength=20") +
@@ -412,29 +413,55 @@ function listingURL(raw) {
     if (/^(utm_|fbclid|gclid|igsh|igshid|mibextid)/i.test(key)) u.searchParams.delete(key);
   return u.href;
 }
+// Campo de imagens que mostra quantas foram escolhidas
+const filePick = (id, label, note) =>
+  `<div class="field full"><label for="${id}">${label}</label><input id="${id}" type="file" accept="image/jpeg,image/png,image/webp" multiple><small class="sub">${note}</small></div>`;
 function importProperty(url = "", text = "", note = "") {
   const paste = !!note || socialLink(url);
   modal(
     "Importar imóvel",
-    `<form>${field("Link do anúncio", "url", url, "text", 'inputmode="url" autocomplete="off" placeholder="https://www.infoimoveis.com.br/imovel/..."', true)}
+    `<form>${real ? filePick("f-prints", "Print do anúncio ou da conversa", "Até 4 prints do mesmo imóvel. A IA lê o texto e preenche a ficha.") + '<p class="or">ou</p>' : ""}
+    ${field("Link do anúncio", "url", url, "text", 'inputmode="url" autocomplete="off" placeholder="https://www.infoimoveis.com.br/imovel/..."', true)}
     <details ${paste ? "open" : ""}><summary>Colar o texto do anúncio (Instagram e sites bloqueados)</summary>
     <div class="info-box" id="pasteNote" ${paste ? "" : "hidden"}>${icon("info")}<span>${esc(note || "O Instagram não permite leitura automática. Cole a legenda e escolha as fotos do post na sua galeria.")}</span></div>
-    <div class="field"><label for="f-text">Texto ou legenda</label><textarea id="f-text" name="text" rows="6" maxlength="6000" placeholder="Casa à venda no Tiradentes, 3 quartos, R$ 450 mil...">${esc(text)}</textarea></div>
-    ${real ? '<div class="field"><label for="f-files">Fotos da galeria</label><input id="f-files" type="file" accept="image/jpeg,image/png,image/webp" multiple></div>' : ""}</details>
+    <div class="field"><label for="f-text">Texto ou legenda</label><textarea id="f-text" name="text" rows="6" maxlength="6000" placeholder="Casa à venda no Tiradentes, 3 quartos, R$ 450 mil...">${esc(text)}</textarea></div></details>
+    ${real ? filePick("f-files", "Fotos do imóvel (opcional)", "Escolha na galeria as fotos originais. As que aparecem no print não são usadas.") : ""}
     <p class="sub">Use anúncios seus ou de parceiros que autorizaram o uso das fotos.</p>
     <div class="formactions">${button("Cancelar", "closeModal")}<button type="submit" class="btn primary">Importar</button></div></form>`,
     async (f) => {
       const url = f.url.trim() ? listingURL(f.url) : "",
-        files = $("#f-files")?.files || [];
+        files = $("#f-files")?.files || [],
+        prints = $("#f-prints")?.files || [];
       if (f.url.trim() && !url) return toast("Esse link não é válido.");
-      if (!url && !f.text.trim()) return toast("Cole o link ou o texto do anúncio.");
+      if (prints.length > 4) return toast("Escolha no máximo 4 prints.");
+      if (!url && !f.text.trim() && !prints.length) return toast("Escolha um print, cole o link ou o texto do anúncio.");
       const known = url && state.properties.find((p) => safeURL(p.url) === url);
       if (known) {
         editProperty(known.id);
         return toast("Este anúncio já está no catálogo.");
       }
       let data = { ficha: null, fotos: [] };
-      if (f.text.trim()) data.ficha = extrairTexto(f.text);
+      if (prints.length) {
+        const submit = $('#modal [type="submit"]');
+        submit.textContent = "Lendo o print...";
+        try {
+          data.ficha = await cloud.readPrints(prints, f.text);
+        } catch (e) {
+          submit.textContent = "Importar";
+          throw e;
+        }
+        if (!$("#f-prints")) return; // a pessoa fechou a janela durante a leitura
+        const p = data.ficha,
+          missing = [
+            ["price", "preço"],
+            ["neighborhood", "bairro"],
+            ...(p.type === "Terreno" ? [] : [["beds", "quartos"], ["baths", "banheiros"]]),
+            ["area", "área"],
+          ].filter(([k]) => !p[k]);
+        const city = !p.city && state.properties.find((x) => x.city)?.city;
+        if (city) p.city = city;
+        p.hint = `Lido do print. Confira antes de salvar.${missing.length ? ` Não estava escrito: ${missing.map(([, t]) => t).join(", ")}.` : ""}${city ? ` A cidade também não estava; sugeri ${city}.` : ""}`;
+      } else if (f.text.trim()) data.ficha = extrairTexto(f.text);
       else if (socialLink(url)) return importProperty(url, "", "O Instagram não permite leitura automática. Cole a legenda e escolha as fotos do post na sua galeria.");
       else if (!real) return toast("A leitura de links funciona no CRM com login. Aqui, cole o texto do anúncio.");
       else {
@@ -1109,11 +1136,11 @@ function properties() {
       "Imóveis",
       `${list.length} ${list.length === 1 ? "imóvel" : "imóveis"} no catálogo${real ? "" : " · Fotos ilustrativas"}`,
       button("Fontes", "go:sources", false, "globe") +
-        button("Importar por link", "importProperty", false, "link") +
+        button(real ? "Importar por print ou link" : "Importar por link", "importProperty", false, "link") +
         button("Novo imóvel", "newProperty", true, "plus"),
     ) +
     `<div class="filters">${searchBox("propSearch", "Imóvel, cidade, bairro ou fonte...", searchProp)}${select("propFilter", "Modalidade", opt(["Comprar", "Locação anual", "Temporada"], "Todas as modalidades"), propFilter)}<label class="check"><input type="checkbox" id="available" ${available ? "checked" : ""}>Só disponíveis</label></div>
-  <div class="grid3">${list.map((p) => `<article class="card property"><button data-action="property:${p.id}"><div>${photo(p)}${pStatus(p)}${p.photos?.length > 1 ? `<span class="photocount">${p.photos.length} fotos</span>` : ""}</div><div class="ptext"><span>${p.code ? "Cód. " + esc(p.code) + " · " : ""}${esc(p.intent === "Comprar" ? "Venda" : p.intent)} · ${esc(sourceById(p.sourceId)?.name || (p.demo ? "Exemplo" : "Próprio"))}</span><h2>${esc(p.title)}</h2><p>${icon("pin")}${esc([p.neighborhood, p.city].filter(Boolean).join(", "))}</p>${pFacts(p)}</div></button><div class="pfoot"><strong>${pPrice(p)}</strong>${btnIcon("edit", "editProperty:" + p.id, "Editar " + p.title)}${btnIcon("calendarPlus", "newAt:" + p.id, "Agendar visita")}</div></article>`).join("") || (state.properties.length ? empty("Nenhum imóvel encontrado.", button("Limpar filtros", "go:properties"), "home") : empty("Cadastre o primeiro imóvel para o CRM sugerir aos clientes.", button("Importar por link", "importProperty", true, "link"), "home"))}</div>`
+  <div class="grid3">${list.map((p) => `<article class="card property"><button data-action="property:${p.id}"><div>${photo(p)}${pStatus(p)}${p.photos?.length > 1 ? `<span class="photocount">${p.photos.length} fotos</span>` : ""}</div><div class="ptext"><span>${p.code ? "Cód. " + esc(p.code) + " · " : ""}${esc(p.intent === "Comprar" ? "Venda" : p.intent)} · ${esc(sourceById(p.sourceId)?.name || (p.demo ? "Exemplo" : "Próprio"))}</span><h2>${esc(p.title)}</h2><p>${icon("pin")}${esc([p.neighborhood, p.city].filter(Boolean).join(", "))}</p>${pFacts(p)}</div></button><div class="pfoot"><strong>${pPrice(p)}</strong>${btnIcon("edit", "editProperty:" + p.id, "Editar " + p.title)}${btnIcon("calendarPlus", "newAt:" + p.id, "Agendar visita")}</div></article>`).join("") || (state.properties.length ? empty("Nenhum imóvel encontrado.", button("Limpar filtros", "go:properties"), "home") : empty("Cadastre o primeiro imóvel para o CRM sugerir aos clientes.", button(real ? "Importar por print ou link" : "Importar por link", "importProperty", true, "link"), "home"))}</div>`
   );
 }
 const facts = (rows) =>
@@ -1817,7 +1844,7 @@ const quick = [
   ["newIncoming", "messages", "Simular entrada"],
   ["newAppointment", "calendarPlus", "Agendar visita"],
   ["newProperty", "home", "Novo imóvel"],
-  ["importProperty", "link", "Importar imóvel por link"],
+  ["importProperty", "link", "Importar imóvel por print ou link"],
 ];
 const quickList = () =>
   quick.map((q) => shortcut(real && q[0] === "newIncoming" ? [q[0], q[1], "Registrar contato"] : q)).join("");

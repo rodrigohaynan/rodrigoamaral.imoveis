@@ -585,17 +585,35 @@ async function media(id) {
   if (!res.ok) throw new Error("O arquivo não está mais disponível no WhatsApp.");
   return URL.createObjectURL(await res.blob());
 }
-async function uploadPhoto(file) {
+async function resized(file, max, quality) {
   const img = await createImageBitmap(file).catch(() => {
     throw new Error("Não consegui ler essa imagem. Use JPG, PNG ou WebP.");
   });
-  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
   const canvas = Object.assign(document.createElement("canvas"), {
     width: Math.round(img.width * scale),
     height: Math.round(img.height * scale),
   });
   canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
+  return new Promise((ok) => canvas.toBlob(ok, "image/jpeg", quality));
+}
+// Ficha do imóvel lida pela IA a partir de prints
+async function readPrints(files, text) {
+  const prints = [];
+  for (const file of files) {
+    const blob = await resized(file, 1568, 0.88),
+      data = await new Promise((ok, fail) => {
+        const reader = new FileReader();
+        reader.onload = () => ok(reader.result);
+        reader.onerror = () => fail(new Error("Não consegui ler esse print."));
+        reader.readAsDataURL(blob);
+      });
+    prints.push({ tipo: "image/jpeg", dados: data.split(",")[1] });
+  }
+  return (await robot("ler_imovel", { prints, texto: text })).ficha;
+}
+async function uploadPhoto(file) {
+  const blob = await resized(file, 1600, 0.85);
   const path = `${company.id}/${crypto.randomUUID()}.jpg`;
   const { error } = await sb.storage.from("imoveis").upload(path, blob, { contentType: "image/jpeg" });
   if (error) throw new Error(friendly(error, "Não consegui enviar a foto."));
@@ -766,6 +784,7 @@ export default {
   ownPhoto,
   nextCode,
   robot,
+  readPrints,
   saveRobot,
   renewNumber,
   connectInsta,

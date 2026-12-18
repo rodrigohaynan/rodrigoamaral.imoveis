@@ -3366,3 +3366,13 @@ body:has(dialog[open]) {
 .provider .option + .actions {
   margin-top: 14px;
 }
+.or {
+  margin: 2px 0 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+#modal input[type="file"] + .sub {
+  display: block;
+  margin-top: 5px;
+}
