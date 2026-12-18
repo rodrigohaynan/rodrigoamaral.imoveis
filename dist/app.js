@@ -40,6 +40,7 @@ import {
 } from "./core.js";
 import { icon } from "./icons.js";
 import cloud from "./cloud.js";
+import { extrairTexto } from "./extrair.js";
 // false = demonstração no navegador; true = dados reais, com login
 let real = false;
 let page = "dashboard",
@@ -193,7 +194,8 @@ function editSource(id) {
     },
   );
 }
-function editProperty(id, sourceId = "") {
+// draft: dados lidos de um anúncio, para revisar antes de salvar
+function editProperty(id, sourceId = "", draft = null) {
   let p = prop(id) || {
     title: "",
     type: "Casa",
@@ -209,22 +211,24 @@ function editProperty(id, sourceId = "") {
     sourceId,
     checkedAt: "",
     notes: "",
-    photo: "",
+    photos: [],
+    ...draft,
   };
+  const picker = real ? photoPicker(p.photos || [], draft?.files) : null;
   modal(
-    id ? "Editar imóvel" : "Cadastrar imóvel",
+    id ? "Editar imóvel" : draft ? "Revisar imóvel importado" : "Cadastrar imóvel",
     form(
       field("Título do imóvel", "title", p.title, "text", "required maxlength=120", true) +
         (real
           ? field("Código (usado no WhatsApp)", "code", p.code || cloud.nextCode(), "text", "required maxlength=20") +
-            `<div class="field"><label for="f-file">Foto principal</label><input id="f-file" name="file" type="file" accept="image/jpeg,image/png,image/webp"></div>`
+            '<div class="full" id="photoBox"></div>'
           : "") +
-        `<div class="field full"><label for="f-sourceId">Origem do imóvel</label><select id="f-sourceId" name="sourceId"><option value="">${real ? "Captação própria" : "Cadastro próprio / demonstrativo"}</option>${state.sources.map((s) => `<option value="${esc(s.id)}" ${s.id === p.sourceId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>` +
+        `<div class="field full"><label for="f-sourceId">Origem do imóvel</label><select id="f-sourceId" name="sourceId"><option value="">${real ? "Captação própria" : "Cadastro próprio / demonstrativo"}</option>${state.sources.map((s) => `<option value="${esc(s.id)}" ${s.id === p.sourceId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}${draft?.newSource ? `<option value="new" selected>${esc(draft.newSource)}</option>` : ""}</select></div>` +
         field("Link do anúncio ou publicação", "url", p.url, "url", "", true) +
         selectField(
           "Tipo",
           "type",
-          ["Casa", "Apartamento", "Sobrado", "Terreno", "Comercial", "Kitnet"],
+          ["Casa", "Apartamento", "Sobrado", "Terreno", "Comercial", "Kitnet", "Rural"],
           p.type,
         ) +
         selectField("Modalidade", "intent", ["Comprar", "Locação anual", "Temporada"], p.intent) +
@@ -241,11 +245,11 @@ function editProperty(id, sourceId = "") {
         field("Banheiros", "baths", p.baths, "number", "min=0 max=30") +
         field("Área (m²)", "area", p.area, "number", "min=0 step=1") +
         field("Última conferência", "checkedAt", p.checkedAt, "date") +
-        field("Características e observações", "notes", p.notes, "text", "", true),
+        `<div class="field full"><label for="f-notes">Características e observações</label><textarea id="f-notes" name="notes" rows="${p.notes ? 7 : 3}" maxlength="2000">${esc(p.notes)}</textarea>${real ? '<small class="sub">O robô envia este texto ao cliente.</small>' : ""}</div>`,
       "Salvar",
       id ? "askRemove:property:" + id : "",
     ),
-    async ({ file, ...f }) => {
+    async (f) => {
       let url = f.url ? safeURL(f.url) : "";
       if (f.url && !url) {
         toast("O link deve ser HTTP ou HTTPS.");
@@ -271,12 +275,28 @@ function editProperty(id, sourceId = "") {
         area: +f.area,
         demo: p.demo ?? false,
       };
+      let missing = 0;
       if (real) {
         row.code = f.code.trim();
         if (!row.code) return toast("Informe o código.");
         if (state.properties.some((x) => x.id !== id && norm(x.code) === norm(row.code)))
           return toast("Já existe um imóvel com esse código.");
-        if (file?.size) row.photo = await cloud.uploadPhoto(file);
+        const { photos, lost } = await picker.save();
+        row.photos = photos;
+        missing = lost;
+      }
+      if (row.sourceId === "new") {
+        const source = {
+          id: uid(),
+          name: draft.newSource,
+          url: new URL(url).origin + "/",
+          kind: "Portal imobiliário",
+          region: "",
+          notes: "Criada ao importar um anúncio.",
+          enabled: true,
+        };
+        state.sources.push(source);
+        row.sourceId = source.id;
       }
       if (!row.title) {
         toast("Informe o título.");
@@ -296,7 +316,151 @@ function editProperty(id, sourceId = "") {
         closeModal();
         render();
       } else go("properties");
-      toast("Imóvel salvo no catálogo.");
+      toast(
+        missing
+          ? `Imóvel salvo, mas ${missing === 1 ? "1 foto não pôde ser copiada" : missing + " fotos não puderam ser copiadas"}.`
+          : "Imóvel salvo no catálogo.",
+      );
+    },
+  );
+  picker?.mount($("#photoBox"));
+}
+// Fotos do imóvel: a primeira marcada é a capa. Links de anúncios são copiados ao salvar.
+function photoPicker(urls, files = []) {
+  const item = (x) => ({ ...x, on: true });
+  const items = urls.map((src) => item({ src }));
+  const addFiles = (list) =>
+    [...list].forEach((file) => items.push(item({ file, src: URL.createObjectURL(file) })));
+  addFiles(files);
+  items.forEach((x, i) => (x.on = i < 20));
+  let box;
+  const draw = () => {
+    const on = items.filter((x) => x.on);
+    box.innerHTML = `<div class="photohead"><span>Fotos${items.length ? ` · ${on.length} de ${items.length} marcadas` : ""}</span><label class="btn">${icon("plus")}Adicionar<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label></div>
+    ${items.length ? `<div class="photogrid">${items.map((x, i) => `<figure class="${x.on ? "on" : ""}"><button type="button" data-photo="${i}" aria-pressed="${x.on}" aria-label="Foto ${i + 1}"><img src="${esc(x.src)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>${x.on ? (x === on[0] ? "<figcaption>Capa</figcaption>" : `<button type="button" class="cover" data-cover="${i}">Usar de capa</button>`) : ""}</figure>`).join("")}</div><small class="sub">Toque em uma foto para tirar ou incluir.</small>` : ""}`;
+    box.querySelector("input").onchange = (e) => {
+      addFiles(e.target.files);
+      draw();
+    };
+    box.querySelectorAll("img").forEach(
+      (img, i) =>
+        (img.onerror = () => {
+          items[i].on = false;
+          img.closest("figure").classList.remove("on");
+        }),
+    );
+  };
+  return {
+    mount(el) {
+      box = el;
+      draw();
+      box.onclick = (e) => {
+        const toggle = e.target.closest("[data-photo]"),
+          cover = e.target.closest("[data-cover]");
+        if (toggle) items[+toggle.dataset.photo].on = !items[+toggle.dataset.photo].on;
+        else if (cover) items.unshift(...items.splice(+cover.dataset.cover, 1));
+        else return;
+        draw();
+      };
+    },
+    async save() {
+      const chosen = items.filter((x) => x.on),
+        submit = $('#modal [type="submit"]'),
+        label = submit?.textContent;
+      let done = 0,
+        next = 0;
+      const pending = chosen.filter((x) => x.file || !cloud.ownPhoto(x.src));
+      const worker = async () => {
+        while (next < pending.length) {
+          const x = pending[next++];
+          try {
+            x.src = x.file ? await cloud.uploadPhoto(x.file) : await cloud.copyPhoto(x.src);
+            x.file = null;
+          } catch {
+            x.failed = true;
+          }
+          if (submit) submit.textContent = `Salvando fotos ${++done}/${pending.length}`;
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      if (submit) submit.textContent = label;
+      return {
+        photos: chosen.filter((x) => !x.failed).map((x) => x.src),
+        lost: chosen.filter((x) => x.failed).length,
+      };
+    },
+  };
+}
+
+// ---------------------------------------------------------------- importar anúncio
+const hostOf = (url) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+const socialLink = (url) => /(^|\.)(instagram|facebook)\.com$/.test(hostOf(url));
+// Tira os parâmetros de rastreio, para reconhecer o mesmo anúncio depois
+function listingURL(raw) {
+  const text = String(raw).match(/https?:\/\/\S+/)?.[0] || String(raw).trim(),
+    url = safeURL(/^https?:/i.test(text) ? text : "https://" + text);
+  if (!url) return "";
+  const u = new URL(url);
+  u.hash = "";
+  for (const key of [...u.searchParams.keys()])
+    if (/^(utm_|fbclid|gclid|igsh|igshid|mibextid)/i.test(key)) u.searchParams.delete(key);
+  return u.href;
+}
+function importProperty(url = "", text = "", note = "") {
+  const paste = !!note || socialLink(url);
+  modal(
+    "Importar imóvel",
+    `<form>${field("Link do anúncio", "url", url, "text", 'inputmode="url" autocomplete="off" placeholder="https://www.infoimoveis.com.br/imovel/..."', true)}
+    <details ${paste ? "open" : ""}><summary>Colar o texto do anúncio (Instagram e sites bloqueados)</summary>
+    <div class="info-box" id="pasteNote" ${paste ? "" : "hidden"}>${icon("info")}<span>${esc(note || "O Instagram não permite leitura automática. Cole a legenda e escolha as fotos do post na sua galeria.")}</span></div>
+    <div class="field"><label for="f-text">Texto ou legenda</label><textarea id="f-text" name="text" rows="6" maxlength="6000" placeholder="Casa à venda no Tiradentes, 3 quartos, R$ 450 mil...">${esc(text)}</textarea></div>
+    ${real ? '<div class="field"><label for="f-files">Fotos da galeria</label><input id="f-files" type="file" accept="image/jpeg,image/png,image/webp" multiple></div>' : ""}</details>
+    <p class="sub">Use anúncios seus ou de parceiros que autorizaram o uso das fotos.</p>
+    <div class="formactions">${button("Cancelar", "closeModal")}<button type="submit" class="btn primary">Importar</button></div></form>`,
+    async (f) => {
+      const url = f.url.trim() ? listingURL(f.url) : "",
+        files = $("#f-files")?.files || [];
+      if (f.url.trim() && !url) return toast("Esse link não é válido.");
+      if (!url && !f.text.trim()) return toast("Cole o link ou o texto do anúncio.");
+      const known = url && state.properties.find((p) => safeURL(p.url) === url);
+      if (known) {
+        editProperty(known.id);
+        return toast("Este anúncio já está no catálogo.");
+      }
+      let data = { ficha: null, fotos: [] };
+      if (f.text.trim()) data.ficha = extrairTexto(f.text);
+      else if (socialLink(url)) return importProperty(url, "", "O Instagram não permite leitura automática. Cole a legenda e escolha as fotos do post na sua galeria.");
+      else if (!real) return toast("A leitura de links funciona no CRM com login. Aqui, cole o texto do anúncio.");
+      else {
+        const submit = $('#modal [type="submit"]');
+        submit.textContent = "Lendo o anúncio...";
+        try {
+          data = await cloud.readListing(url);
+        } catch (e) {
+          if (["bloqueado", "rede_social", "vazio"].includes(e.code)) return importProperty(url, "", e.message);
+          submit.textContent = "Importar";
+          throw e;
+        }
+        if (!$("#f-url")) return; // a pessoa fechou a janela durante a leitura
+      }
+      const host = hostOf(url),
+        source = host && state.sources.find((s) => hostOf(s.url) === host && !socialLink(url)),
+        instagram = socialLink(url) && state.sources.find((s) => /instagram/i.test(s.kind));
+      editProperty(undefined, "", {
+        ...data.ficha,
+        url,
+        photos: data.fotos,
+        files,
+        sourceId: source?.id || instagram?.id || "",
+        newSource: url && !source && !instagram ? host : "",
+        checkedAt: url ? nowDate() : "",
+      });
     },
   );
 }
@@ -336,7 +500,7 @@ function editLead(id, stage = stages[0]) {
         selectField(
           "Tipo de imóvel",
           "type",
-          ["", "Casa", "Apartamento", "Sobrado", "Terreno", "Comercial", "Kitnet"],
+          ["", "Casa", "Apartamento", "Sobrado", "Terreno", "Comercial", "Kitnet", "Rural"],
           m.type,
         ) +
         selectField("Finalidade", "purpose", ["", "Moradia", "Investimento", "Férias"], m.purpose) +
@@ -665,8 +829,8 @@ const chanIcon = (ch) =>
 const avatar = (l, ch = false) =>
   `<span class="avatar av${[...l.name].reduce((s, c) => s + c.charCodeAt(0), 0) % 6}">${esc(initials(l.name))}${ch ? chanIcon(lastChannel(l)) : ""}</span>`;
 const photo = (p, cls = "") =>
-  safeURL(p?.photo)
-    ? `<img class="photo ${cls}" src="${esc(safeURL(p.photo))}" alt="Foto de ${esc(p.title)}" loading="lazy">`
+  safeURL(p?.photos?.[0])
+    ? `<img class="photo ${cls}" src="${esc(safeURL(p.photos[0]))}" alt="Foto de ${esc(p.title)}" loading="lazy">`
     : p?.demo && /^p[1-6]$/.test(p.id)
     ? `<img class="photo ${cls}" src="assets/${p.id}.webp" alt="Foto ilustrativa de ${esc(p.title)}" loading="lazy">`
     : `<span class="photo placeholder ${cls}">${icon(p?.type === "Terreno" ? "land" : "building2")}</span>`;
@@ -944,10 +1108,11 @@ function properties() {
       "Imóveis",
       `${list.length} ${list.length === 1 ? "imóvel" : "imóveis"} no catálogo${real ? "" : " · Fotos ilustrativas"}`,
       button("Fontes", "go:sources", false, "globe") +
+        button("Importar por link", "importProperty", false, "link") +
         button("Novo imóvel", "newProperty", true, "plus"),
     ) +
     `<div class="filters">${searchBox("propSearch", "Imóvel, cidade, bairro ou fonte...", searchProp)}${select("propFilter", "Modalidade", opt(["Comprar", "Locação anual", "Temporada"], "Todas as modalidades"), propFilter)}<label class="check"><input type="checkbox" id="available" ${available ? "checked" : ""}>Só disponíveis</label></div>
-  <div class="grid3">${list.map((p) => `<article class="card property"><button data-action="property:${p.id}"><div>${photo(p)}${pStatus(p)}</div><div class="ptext"><span>${p.code ? "Cód. " + esc(p.code) + " · " : ""}${esc(p.intent === "Comprar" ? "Venda" : p.intent)} · ${esc(sourceById(p.sourceId)?.name || (p.demo ? "Exemplo" : "Próprio"))}</span><h2>${esc(p.title)}</h2><p>${icon("pin")}${esc([p.neighborhood, p.city].filter(Boolean).join(", "))}</p>${pFacts(p)}</div></button><div class="pfoot"><strong>${pPrice(p)}</strong>${btnIcon("edit", "editProperty:" + p.id, "Editar " + p.title)}${btnIcon("calendarPlus", "newAt:" + p.id, "Agendar visita")}</div></article>`).join("") || (state.properties.length ? empty("Nenhum imóvel encontrado.", button("Limpar filtros", "go:properties"), "home") : empty("Cadastre o primeiro imóvel para o CRM sugerir aos clientes.", button("Novo imóvel", "newProperty", true, "plus"), "home"))}</div>`
+  <div class="grid3">${list.map((p) => `<article class="card property"><button data-action="property:${p.id}"><div>${photo(p)}${pStatus(p)}${p.photos?.length > 1 ? `<span class="photocount">${p.photos.length} fotos</span>` : ""}</div><div class="ptext"><span>${p.code ? "Cód. " + esc(p.code) + " · " : ""}${esc(p.intent === "Comprar" ? "Venda" : p.intent)} · ${esc(sourceById(p.sourceId)?.name || (p.demo ? "Exemplo" : "Próprio"))}</span><h2>${esc(p.title)}</h2><p>${icon("pin")}${esc([p.neighborhood, p.city].filter(Boolean).join(", "))}</p>${pFacts(p)}</div></button><div class="pfoot"><strong>${pPrice(p)}</strong>${btnIcon("edit", "editProperty:" + p.id, "Editar " + p.title)}${btnIcon("calendarPlus", "newAt:" + p.id, "Agendar visita")}</div></article>`).join("") || (state.properties.length ? empty("Nenhum imóvel encontrado.", button("Limpar filtros", "go:properties"), "home") : empty("Cadastre o primeiro imóvel para o CRM sugerir aos clientes.", button("Importar por link", "importProperty", true, "link"), "home"))}</div>`
   );
 }
 const facts = (rows) =>
@@ -964,7 +1129,7 @@ function propertyInfo(id) {
       : "";
   modal(
     p.title,
-    `${photo(p, "bigphoto")}<div class="section-head"><h2>${pPrice(p)}</h2>${pStatus(p)}</div>${pFacts(p)}${facts(
+    `${p.photos?.length > 1 ? `<div class="gallery" tabindex="0" aria-label="Fotos do imóvel">${p.photos.map((src, i) => `<img src="${esc(safeURL(src))}" alt="Foto ${i + 1} de ${p.photos.length}" loading="lazy">`).join("")}</div><p class="sub">${p.photos.length} fotos · deslize para o lado</p>` : photo(p, "bigphoto")}<div class="section-head"><h2>${pPrice(p)}</h2>${pStatus(p)}</div>${pFacts(p)}${facts(
       [
         ["Código", p.code],
         ["Modalidade", p.intent === "Comprar" ? "Venda" : p.intent],
@@ -1437,6 +1602,7 @@ const quick = [
   ["newIncoming", "messages", "Registrar ou simular contato"],
   ["newAppointment", "calendarPlus", "Agendar visita"],
   ["newProperty", "home", "Novo imóvel"],
+  ["importProperty", "link", "Importar imóvel por link"],
 ];
 function results(q = "") {
   if (!q.trim()) return quick.map(shortcut).join("");
@@ -1642,6 +1808,8 @@ function doAction(action) {
       return propertyInfo(id);
     case "newProperty":
       return editProperty();
+    case "importProperty":
+      return importProperty();
     case "editProperty":
       return editProperty(id);
     case "newIncoming":

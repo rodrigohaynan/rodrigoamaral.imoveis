@@ -3176,3 +3176,108 @@ body:has(dialog[open]) {
   max-height: 70dvh;
   object-fit: contain;
 }
+
+/* Importação por link e fotos do imóvel */
+.photohead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-weight: 560;
+}
+.photohead label {
+  cursor: pointer;
+}
+.photogrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+}
+.photogrid figure {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 4/3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #e9edf3;
+  opacity: 0.4;
+}
+.photogrid figure.on {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--green);
+}
+.photogrid [data-photo] {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.photogrid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.photogrid figcaption,
+.photogrid .cover {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--lime);
+  color: var(--navy);
+}
+.photogrid .cover {
+  background: rgba(6, 20, 36, 0.78);
+  color: #fff;
+  cursor: pointer;
+}
+.gallery {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  border-radius: 12px;
+}
+.gallery img {
+  flex: 0 0 100%;
+  height: min(300px, 46dvh);
+  object-fit: cover;
+  scroll-snap-align: start;
+  border-radius: 12px;
+  background: #e9edf3;
+}
+.photocount {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(6, 20, 36, 0.78);
+  color: #fff;
+  font-size: 12px;
+}
+#modal details {
+  margin: 14px 0;
+}
+#modal summary {
+  cursor: pointer;
+  font-weight: 560;
+  padding: 8px 0;
+}
+#modal details > * + * {
+  margin-top: 10px;
+}
+#modal textarea {
+  width: 100%;
+}

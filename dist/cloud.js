@@ -122,7 +122,7 @@ function propertyRow(p) {
     quartos: p.beds || null,
     area_m2: p.area || null,
     descricao: p.notes || null,
-    foto_url: p.photo || null,
+    foto_url: p.photos?.[0] || null,
     link: p.url || null,
     // O robô escreve "/mês" em todo aluguel, por isso não divulga diária de temporada
     ativo: p.status === "Disponível" && p.intent !== "Temporada",
@@ -133,6 +133,7 @@ function propertyRow(p) {
       sourceId: p.sourceId || "",
       checkedAt: p.checkedAt || "",
       priceHistory: p.priceHistory || [],
+      photos: p.photos || [],
     },
   };
 }
@@ -152,7 +153,8 @@ function propertyFrom(r) {
     beds: r.quartos || 0,
     area: Number(r.area_m2) || 0,
     notes: r.descricao || "",
-    photo: r.foto_url || "",
+    // A capa é a foto_url, que também pode ser trocada no Cotidiana Atende
+    photos: [...new Set([r.foto_url, ...(c.photos || [])])].filter(Boolean),
     url: r.link || "",
     status:
       intent === "Temporada"
@@ -222,7 +224,7 @@ function fillFromBot(l, d) {
         ({ mil: 1e3, milhao: 1e6, milhoes: 1e6 }[top[2]] || 1);
   }
   if (!l.city && d.fin_cidade) l.city = String(d.fin_cidade).split("/")[0].trim();
-  if (!m.type && d.tipo) m.type = /casa/i.test(d.tipo) ? "Casa" : d.tipo;
+  if (!m.type && d.tipo) m.type = /casa/i.test(d.tipo) ? "Casa" : /rural/i.test(d.tipo) ? "Rural" : d.tipo;
   if (!m.neighborhood && d.regiao) m.neighborhood = d.regiao;
   if (!m.payment && /^(Financiamento|À vista)$/.test(d.pagamento || "")) m.payment = d.pagamento;
   if (!m.propertyId && d.imovel_codigo)
@@ -506,15 +508,17 @@ async function remove(kind, id) {
 // ---------------------------------------------------------------- WhatsApp
 const windowOpen = (l) => !!l.windowAt && Date.now() - Date.parse(l.windowAt) < JANELA;
 const canSend = (l) => !!(channel && l.chatId && l.chatStatus !== "encerrada" && windowOpen(l));
-async function call(name, options) {
+async function call(name, options, fallback = "Não consegui falar com o WhatsApp. Confira a internet.") {
   const { data, error } = await sb.functions.invoke(name, options);
   if (!error) return data;
-  let detail = "";
+  let detail = "",
+    code = "";
   try {
     const body = await error.context.json();
     detail = body.mensagem || body.erro;
+    code = body.erro;
   } catch {}
-  throw new Error(detail || "Não consegui falar com o WhatsApp. Confira a internet.");
+  throw Object.assign(new Error(detail || fallback), { code });
 }
 async function send(l, text) {
   try {
@@ -580,6 +584,22 @@ async function uploadPhoto(file) {
   if (error) throw new Error(friendly(error, "Não consegui enviar a foto."));
   return sb.storage.from("imoveis").getPublicUrl(path).data.publicUrl;
 }
+// Leitura do anúncio e cópia das fotos: função importar-imovel
+const readListing = (url) =>
+  call(
+    "importar-imovel",
+    { body: { acao: "ler", empresa_id: company.id, url } },
+    "Não consegui ler o link. Confira a internet.",
+  );
+const copyPhoto = async (url) =>
+  (
+    await call(
+      "importar-imovel",
+      { body: { acao: "foto", empresa_id: company.id, url } },
+      "Não consegui copiar a foto.",
+    )
+  ).url;
+const ownPhoto = (url) => url.startsWith(`${SUPABASE_URL}/storage/`);
 const nextCode = () =>
   String(Math.max(0, ...state.properties.map((p) => parseInt(p.code) || 0)) + 1);
 
@@ -664,6 +684,9 @@ export default {
   openThread,
   media,
   uploadPhoto,
+  readListing,
+  copyPhoto,
+  ownPhoto,
   nextCode,
   get company() {
     return company;

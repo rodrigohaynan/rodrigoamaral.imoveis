@@ -26,6 +26,25 @@ lá recebe as mensagens e faz a triagem; aqui ficam ficha, funil, agenda, retorn
 - Imóveis cadastrados no CRM ficam disponíveis para o robô pelo código ("cód. 102").
 - Excluir um cliente do WhatsApp apaga também as conversas dele no Cotidiana Atende.
 
+## Importar imóvel por link
+
+Em **Imóveis → Importar por link**, cole o endereço do anúncio. O CRM preenche a ficha, mostra as
+fotos para escolher e copia as marcadas para o seu banco. Nada é salvo antes da sua revisão.
+
+| Origem | Como funciona |
+|---|---|
+| InfoImóveis, Chaves na Mão e sites parecidos | Pelo link, com os dados e as fotos que a página mostra |
+| IMOVON | Pelo link, direto da consulta pública do anúncio |
+| Instagram e Facebook | Não permitem leitura automática: cole a legenda e escolha as fotos da galeria |
+| Sites que recusam leitura automática | O CRM avisa e abre a opção de colar o texto |
+
+Telefone, e-mail, CRECI e links de quem anunciou saem da descrição, porque o robô a envia ao
+cliente. O imóvel entra como "A confirmar": mude para "Disponível" para o robô oferecer. Importe
+só anúncios seus ou de parceiros que autorizaram o uso das fotos.
+
+A leitura roda na função `importar-imovel` do Supabase, que exige login. Depois de mudar
+`dist/extrair.js`, copie o arquivo para a pasta da função e publique-a de novo.
+
 ## Ativar o modo real
 
 1. No [SQL Editor do Supabase](https://supabase.com/dashboard/project/snfncyzisndrvlftiywy/sql/new),
@@ -50,7 +69,7 @@ Sem dependências nem compilação. Requer Node.js 22 ou mais novo para os teste
 
 ```sh
 python3 -m http.server 3000 --directory dist
-node tests/fluxos.mjs && node tests/nuvem.mjs
+node tests/fluxos.mjs && node tests/nuvem.mjs && node tests/importar.mjs
 ```
 
 | Arquivo | Conteúdo |
@@ -58,6 +77,8 @@ node tests/fluxos.mjs && node tests/nuvem.mjs
 | `dist/core.js` | Regras, extração de dados das mensagens, armazenamento da demonstração |
 | `dist/cloud.js` | Login, leitura, gravação e tempo real no Supabase |
 | `dist/app.js` | Telas |
+| `dist/extrair.js` | Lê características e fotos de uma página ou texto de anúncio |
+| `supabase/functions/importar-imovel` | Abre o link com segurança e copia as fotos |
 | `dist/vendor/supabase.js` | supabase-js 2.120.1, hospedado no próprio site |
 | `scripts/config.mjs` | Build: leva as variáveis do Netlify para `dist/config.js` |
 | `supabase/crm.sql` | Tabelas e regras de acesso do CRM |
