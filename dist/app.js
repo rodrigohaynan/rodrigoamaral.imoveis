@@ -1341,7 +1341,7 @@ function threadBody(l) {
     .join(
       " · ",
     )}</small></button>${btnIcon("brief", "brief:" + l.id, "Ficha do cliente", "briefbtn")}${btnIcon("calendarPlus", "newAppointment:" + l.id, "Agendar visita")}</div>
-  <div class="chatmode"><span>${icon(on ? "spark" : "hand")}${on ? (real ? "Robô respondendo" : "LIA ativa") : "Atendimento manual"}${real ? "" : " · Demo"}</span>${canToggle && l.consent !== "Não deseja" ? link(on ? "Assumir conversa" : real ? "Devolver ao robô" : "Ativar LIA", "toggleLeadAI:" + l.id, "") : ""}${pending(l) && !on ? link("Marcar resolvida", "resolve:" + l.id, "check") : ""}</div>
+  <div class="chatmode"><span>${icon(on ? "spark" : "hand")}${on ? (real ? "Robô respondendo" : "LIA ativa") : "Atendimento manual"}${real ? "" : " · Demo"}</span>${canToggle && l.consent !== "Não deseja" ? link(on ? "Assumir conversa" : real ? "Devolver ao robô" : "Ativar LIA", "toggleLeadAI:" + l.id, "") : ""}${real && l.chatChannel === "instagram" && l.instaUser ? `<a class="textbtn" href="https://ig.me/m/${encodeURIComponent(l.instaUser)}" target="_blank" rel="noopener">Abrir no Instagram ↗</a>` : ""}${pending(l) && !on ? link("Marcar resolvida", "resolve:" + l.id, "check") : ""}</div>
   ${real && l.summary?.text && !on ? `<div class="botsummary"><b>${icon("spark")}${esc(l.summary.reason || "Resumo do robô")}${l.summary.mood && l.summary.mood !== "tranquilo" ? " · cliente " + esc(l.summary.mood) : ""}</b><p>${esc(l.summary.text)}</p></div>` : ""}
   <div class="history">${l.messages.map((msg) => `${separator(msg)}<article class="bubble ${msg.from === "client" ? "in" : msg.from === "lia" ? "lia" : ""}"><small>${chanIcon(msg.channel)}${msg.from === "client" ? esc(l.name.split(" ")[0]) : msg.from === "lia" ? robot : "Você"} · ${esc(channels[msg.channel])}${msg.note ? " · registro" : ""}</small><p>${esc(msg.text).replace(/\*([^*\n]+)\*/g, "<b>$1</b>")}</p>${msg.media && msg.media !== "location" ? link("Abrir arquivo", "media:" + msg.id, "eye") : ""}${msg.failed ? `<p class="failed">Não entregue: ${esc(msg.failed)}</p>` : ""}<time>${esc(msg.time)}${{ entregue: " ✓✓", lida: " ✓✓ lida", enviada: " ✓" }[msg.delivery] || ""}</time></article>`).join("") || empty("Este cliente ainda não tem mensagens.", button(real ? "Registrar contato" : "Simular entrada", "newIncoming:" + l.id))}</div>
   <form class="composer" id="composer"><div class="composebar"><div class="seg">${[
@@ -1536,13 +1536,17 @@ const ROLES = "https://developers.facebook.com/apps/1748894209909637/roles/roles
 const USE_CASES = "https://developers.facebook.com/apps/1748894209909637/use_cases/";
 function instaCard() {
   const c = cloud.insta,
-    ok = c && !c.erro;
+    ok = c && !c.erro,
+    // O servidor lê a cada 30 segundos: parado há mais de 5 minutos é sinal de problema
+    last = c?.sincronizado_em ? new Date(c.sincronizado_em) : null,
+    late = ok && last && Date.now() - last > 5 * 60000,
+    at = last?.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const steps = `<ol class="steps"><li>No app do Instagram: <b>Configurações → Mensagens → Ferramentas conectadas</b> e ligue “Permitir acesso às mensagens”</li><li>${sourceLink(ROLES, "Abra as Funções do app ↗")} e adicione sua conta como <b>Testador do Instagram</b></li><li>${sourceLink("https://www.instagram.com/accounts/manage_access/", "Aceite o convite no Instagram ↗")}, em “Convites para testador”</li><li>${sourceLink(USE_CASES, "Volte ao caso de uso do Instagram ↗")}, abra “Gerar tokens de acesso”, adicione a conta e copie o token</li><li>Cole abaixo e toque em Conectar</li></ol>
   <form id="instaForm"><div class="field"><label for="igToken">Token do Instagram</label><input id="igToken" type="password" autocomplete="off" required value="${esc(bot.igToken)}"></div><div class="formactions"><button class="btn primary" type="submit" ${bot.busy ? "disabled" : ""}>${bot.busy ? "Conectando..." : "Conectar"}</button></div></form>`;
   const robot = botConfig().instagram === true;
-  return `<article class="card panel provider"><div class="section-head">${chanIcon("instagram")}${pill(ok ? "Conectado" : c ? "Sem acesso" : "Pendente", ok ? "green" : c ? "red" : "amber")}</div><h2>Instagram Direct</h2>${
+  return `<article class="card panel provider"><div class="section-head">${chanIcon("instagram")}${pill(late ? "Leitura parada" : ok ? "Conectado" : c ? "Sem acesso" : "Pendente", late ? "amber" : ok ? "green" : c ? "red" : "amber")}</div><h2>Instagram Direct</h2>${
     ok
-      ? `<p>As mensagens novas de ${esc(c.numero_exibicao)} entram em Conversas em até 30 segundos, e você responde por aqui.</p><div class="option"><div><h3>Robô responde no Direct</h3><p>Só para quem escrever pela primeira vez. Quem já conversava com você antes fica com você.</p></div><button role="switch" aria-checked="${robot}" aria-label="Robô responde no Direct" class="switch" data-action="botInsta"></button></div><div class="actions">${button("Desconectar", "instaOff")}</div>`
+      ? `<p>As mensagens novas de ${esc(c.numero_exibicao)} entram em Conversas em até 30 segundos, e você responde por aqui.</p>${at ? `<p class="sub">${late ? "As mensagens não são lidas desde" : "Última leitura:"} ${esc(at)}.</p>` : ""}<div class="option"><div><h3>Robô responde no Direct</h3><p>Só para quem escrever pela primeira vez. Quem já conversava com você antes fica com você.</p></div><button role="switch" aria-checked="${robot}" aria-label="Robô responde no Direct" class="switch" data-action="botInsta"></button></div><div class="actions">${button("Desconectar", "instaOff")}</div>`
       : `<p>${c ? "O Instagram parou de aceitar o acesso. Gere um novo token e conecte de novo." : "Receba e responda as mensagens do Direct dentro do CRM."}</p>${steps}`
   }</article>`;
 }
@@ -2092,9 +2096,15 @@ function doAction(action) {
         const l = lead(id);
         return cloud
           .setBot(l, !l.ai)
-          .then(() => {
+          .then((answering) => {
             render();
-            toast(l.ai ? "O robô voltou a responder." : "Você assumiu esta conversa.");
+            toast(
+              !l.ai
+                ? "Você assumiu esta conversa."
+                : answering
+                  ? "O robô está respondendo ao cliente."
+                  : "O robô responde a partir da próxima mensagem.",
+            );
           })
           .catch((e) => toast(e.message));
       }

@@ -53,7 +53,7 @@ const MEDIA = {
 };
 
 // ---------------------------------------------------------------- conversões
-const DERIVED = ["id", "name", "phone", "stage", "messages", "contactId", "chatId", "chatStatus", "chatChannel"];
+const DERIVED = ["id", "name", "phone", "stage", "messages", "contactId", "chatId", "chatStatus", "chatChannel", "instaUser"];
 function clientRow(l) {
   const dados = {};
   for (const [k, v] of Object.entries(l)) {
@@ -99,6 +99,7 @@ function clientFrom(row) {
     contactId: row.contato_id || "",
     chatId: "",
     chatChannel: "",
+    instaUser: "",
     chatStatus: "",
     messages: (notes || []).map((m) => ({ ...m, note: true })),
   };
@@ -276,7 +277,7 @@ async function load() {
   let [clients, contacts, chats, recentMsgs, botLeads, props, visits, config, numbers] =
     await Promise.all([
       all(() => from("crm_clientes").order("id")),
-      all(() => from("contatos", "id,wa_id,nome,criado_em").order("id")),
+      all(() => from("contatos", "id,wa_id,nome,dados,criado_em").order("id")),
       all(() =>
         from(
           "conversas",
@@ -288,12 +289,14 @@ async function load() {
       all(() => from("imoveis").order("id")),
       all(() => from("crm_visitas").order("id")),
       sb.from("crm_config").select("dados").eq("empresa_id", company.id).maybeSingle(),
-      from("canais_whatsapp", "id,tipo,nome,numero_exibicao,ativo,erro,phone_number_id,waba_id"),
+      from("canais_whatsapp", "id,tipo,nome,numero_exibicao,ativo,erro,sincronizado_em,phone_number_id,waba_id"),
     ]);
   for (const r of [recentMsgs, config, numbers]) if (r.error) throw r.error;
   channel = numbers.data.find((c) => c.ativo && c.tipo !== "instagram") || null;
   insta = numbers.data.find((c) => c.ativo && c.tipo === "instagram") || null;
-  const instaContacts = new Set(contacts.filter((c) => isInsta(c.wa_id)).map((c) => c.id));
+  const instaContacts = new Map(
+    contacts.filter((c) => isInsta(c.wa_id)).map((c) => [c.id, c.dados?.instagram || ""]),
+  );
 
   // Contato novo no WhatsApp: liga ao cliente com o mesmo telefone ou cria a ficha
   const linked = new Set(clients.map((c) => c.contato_id).filter(Boolean));
@@ -353,6 +356,7 @@ async function load() {
     if (chat) {
       l.chatId = chat.id;
       l.chatChannel = instaContacts.has(row.contato_id) ? "instagram" : "whatsapp";
+      l.instaUser = instaContacts.get(row.contato_id) || "";
       l.chatStatus = chat.status;
       l.ai = chat.status === "bot";
       l.handoff = chat.status === "aguardando";
@@ -537,15 +541,18 @@ async function send(l, text) {
     pullSoon();
   }
 }
+// Ao devolver, o robô já responde se o cliente ficou esperando. Devolve true nesse caso.
 async function setBot(l, on) {
-  const { error } = await sb
-    .from("conversas")
-    .update({ status: on ? "bot" : "humano" })
-    .eq("id", l.chatId);
-  if (error) throw new Error(friendly(error, "Não consegui alterar o robô."));
+  let answering = false;
+  if (on) answering = (await robot("retomar", { conversa_id: l.chatId })).respondendo;
+  else {
+    const { error } = await sb.from("conversas").update({ status: "humano" }).eq("id", l.chatId);
+    if (error) throw new Error(friendly(error, "Não consegui alterar o robô."));
+  }
   l.ai = on;
   l.handoff = false;
   l.chatStatus = on ? "bot" : "humano";
+  return answering;
 }
 async function openThread(l) {
   if (!l?.contactId) return;
