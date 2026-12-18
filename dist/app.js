@@ -1363,10 +1363,10 @@ function threadBody(l) {
 }
 // Caminho de saída no modo real: API do robô, WhatsApp do aparelho ou só registro.
 const route = (l, ch) =>
-  ch !== "whatsapp" ? "note" : cloud.canSend(l) ? "api" : waLink(l.phone) ? "app" : "note";
+  cloud.canSend(l, ch) ? "api" : ch === "whatsapp" && waLink(l.phone) ? "app" : "note";
 const routeHint = (l, ch) =>
   ({
-    api: "Envia agora pelo número do robô.",
+    api: ch === "instagram" ? "Envia agora pelo Direct do Instagram." : "Envia agora pelo número do robô.",
     app: "Abre o seu WhatsApp com o texto pronto e registra aqui.",
     note:
       ch === "whatsapp"
@@ -1514,8 +1514,9 @@ function integrations() {
     return (
       title("Integrações", "O que está ligado ao seu CRM.") +
       `<div class="two"><article class="card panel provider"><div class="section-head">${chanIcon("whatsapp")}${pill(connected ? "Conectado" : "Pendente", connected ? "green" : "amber")}</div><h2>WhatsApp</h2><p>${connected ? `Robô no número ${esc(connected.numero_exibicao || connected.nome || "cadastrado")}. As conversas chegam aqui sozinhas.` : "Conecte o número em Ajustes, no Cotidiana Atende. Até lá, as respostas abrem no seu WhatsApp com o texto pronto."}</p><div class="actions">${sourceLink(ATENDE, "Abrir Cotidiana Atende ↗")}</div></article>
+  ${instaCard()}
   <article class="card panel provider"><div class="section-head">${icon("calendar")}${pill("Cópia manual")}</div><h2>Google Agenda</h2><p>Em cada visita, use “Copiar para Google Agenda”. Mudanças feitas lá não voltam para o CRM.</p></article>
-  <article class="card panel provider"><div class="section-head">${chanIcon("instagram")}${pill("Registro manual")}</div><h2>Instagram, Facebook e e-mail</h2><p>Use “Registrar contato” e cole a mensagem do cliente. O CRM preenche a ficha com cidade, valor, quartos e tipo.</p><div class="actions">${button("Registrar contato", "newIncoming", false, "messages")}</div></article></div>`
+  <article class="card panel provider"><div class="section-head">${chanIcon("facebook")}${pill("Registro manual")}</div><h2>Facebook e e-mail</h2><p>Use “Registrar contato” e cole a mensagem do cliente. O CRM preenche a ficha com cidade, valor, quartos e tipo.</p><div class="actions">${button("Registrar contato", "newIncoming", false, "messages")}</div></article></div>`
     );
   return (
     title("Integrações", "Confira o que falta para ativar cada serviço.") +
@@ -1531,11 +1532,40 @@ function integrations() {
       .join("")}</div>`
   );
 }
+const USE_CASES = "https://developers.facebook.com/apps/1748894209909637/use_cases/";
+function instaCard() {
+  const c = cloud.insta,
+    ok = c && !c.erro;
+  const steps = `<ol class="steps"><li>No Instagram: <b>Configurações → Mensagens → Ferramentas conectadas</b> e ligue “Permitir acesso às mensagens”</li><li>${sourceLink(USE_CASES, "Abra seu app na Meta ↗")}, adicione o caso de uso do <b>Instagram</b> e entre em “Configuração da API com login do Instagram”</li><li>Em “Gerar tokens de acesso”, adicione sua conta, gere o token e copie</li><li>Cole abaixo e toque em Conectar</li></ol>
+  <form id="instaForm"><div class="field"><label for="igToken">Token do Instagram</label><input id="igToken" type="password" autocomplete="off" required value="${esc(bot.igToken)}"></div><div class="formactions"><button class="btn primary" type="submit" ${bot.busy ? "disabled" : ""}>${bot.busy ? "Conectando..." : "Conectar"}</button></div></form>`;
+  const robot = botConfig().instagram === true;
+  return `<article class="card panel provider"><div class="section-head">${chanIcon("instagram")}${pill(ok ? "Conectado" : c ? "Sem acesso" : "Pendente", ok ? "green" : c ? "red" : "amber")}</div><h2>Instagram Direct</h2>${
+    ok
+      ? `<p>As mensagens novas de ${esc(c.numero_exibicao)} entram em Conversas em até 30 segundos, e você responde por aqui.</p><div class="option"><div><h3>Robô responde no Direct</h3><p>Só para quem escrever pela primeira vez. Quem já conversava com você antes fica com você.</p></div><button role="switch" aria-checked="${robot}" aria-label="Robô responde no Direct" class="switch" data-action="botInsta"></button></div><div class="actions">${button("Desconectar", "instaOff")}</div>`
+      : `<p>${c ? "O Instagram parou de aceitar o acesso. Gere um novo token e conecte de novo." : "Receba e responda as mensagens do Direct dentro do CRM."}</p>${steps}`
+  }</article>`;
+}
+async function connectInsta(e) {
+  e.preventDefault();
+  const token = bot.igToken.trim();
+  if (!token || bot.busy) return;
+  bot.busy = true;
+  refresh();
+  try {
+    const user = await cloud.connectInsta(token);
+    bot.igToken = "";
+    toast(`@${user} conectado.`);
+  } catch (error) {
+    toast(error.message);
+  }
+  bot.busy = false;
+  refresh();
+}
 const ATENDE = "https://cotidiana-atende.netlify.app/";
 const SECRETS = "https://supabase.com/dashboard/project/snfncyzisndrvlftiywy/functions/secrets";
 const META = "https://developers.facebook.com/apps/1748894209909637/whatsapp-business/wa-dev-console/";
 // Tela do robô: situação lida do servidor, edição ainda não salva e conversa de teste
-const bot = { info: null, error: "", draft: null, chat: [], typing: false, busy: false, device: null, text: "", token: "" };
+const bot = { info: null, error: "", draft: null, chat: [], typing: false, busy: false, device: null, text: "", token: "", igToken: "" };
 const botConfig = () => ({
   ativo: true,
   nome: "LIA",
@@ -1684,7 +1714,7 @@ async function saveBot(e) {
     toast(error.message);
   }
   bot.busy = false;
-  if (page === "lia") refresh();
+  if (["lia", "integrations"].includes(page)) refresh();
 }
 async function alerts(run, done) {
   try {
@@ -1833,6 +1863,7 @@ function render() {
     $(".history").scrollTop = $(".history").scrollHeight;
     $(".threadlist").scrollTop = threadPosition || 0;
   }
+  if ($("#instaForm")) $("#instaForm").onsubmit = connectInsta;
   if ($("#botForm")) {
     $("#botForm").onsubmit = saveBot;
     $("#botTest").onsubmit = testBot;
@@ -1940,6 +1971,21 @@ function doAction(action) {
       bot.draft = { ...bot.draft, ativo: !botConfig().ativo };
       render();
       return saveBot();
+    case "botInsta":
+      bot.draft = { ...bot.draft, instagram: !botConfig().instagram };
+      render();
+      return saveBot();
+    case "instaOff":
+      return modal(
+        "Desconectar o Instagram?",
+        `<p>As conversas já recebidas continuam no CRM. As novas param de chegar.</p><div class="formactions">${button("Voltar", "closeModal")}${button("Desconectar", "instaOffNow", true)}</div>`,
+      );
+    case "instaOffNow":
+      closeModal();
+      return cloud
+        .disconnectInsta()
+        .then(() => toast("Instagram desconectado."))
+        .catch((e) => toast(e.message));
     case "alertsOn":
       return alerts(() => cloud.alertsOn(bot.info?.avisos_chave || ""), "Avisos ligados neste aparelho.");
     case "alertsOff":
@@ -2218,6 +2264,7 @@ document.addEventListener("input", (e) => {
     val = el.value;
   if (key === "messageText") return cacheDraft();
   if (key === "metaToken") return (bot.token = val);
+  if (key === "igToken") return (bot.igToken = val);
   if (key === "botText") return (bot.text = val);
   if (key.startsWith("bot-")) {
     const name = { nome: "nome", limite: "limite_diario", conhecimento: "conhecimento" }[key.slice(4)];

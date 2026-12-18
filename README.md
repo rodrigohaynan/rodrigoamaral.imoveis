@@ -90,3 +90,9 @@ Os recursos visuais e as licenças estão em [VISUAL.md](VISUAL.md).
 A página **Robô do WhatsApp** usa a função `robo-ia` do repositório Coti: mostra se a chave está ligada, o
 gasto estimado, permite testar a conversa sem enviar nada, define o que o robô precisa saber e liga os avisos
 no celular (`dist/sw.js`). A chave `ANTHROPIC_API_KEY` fica só nos segredos do Supabase.
+
+## Instagram Direct
+
+Em **Integrações**, cole o token da conta profissional. As mensagens novas entram em Conversas em até 30
+segundos (função `instagram-sincronizar` do repositório Coti) e a resposta sai pelo CRM, dentro de 24 horas
+da última mensagem do cliente. O robô só responde no Direct se a chave do cartão estiver ligada.

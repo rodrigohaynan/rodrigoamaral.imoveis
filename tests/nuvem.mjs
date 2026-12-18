@@ -10,6 +10,8 @@ assert.equal(phoneKey("5567991112222"), phoneKey("(67) 99111-2222"));
 assert.equal(phoneKey("556791112222"), phoneKey("67 99111-2222")); // com e sem o nono dígito
 assert.notEqual(phoneKey("5511991112222"), phoneKey("67991112222"));
 assert.equal(phoneKey("123"), "");
+assert.equal(phoneKey("ig:17841400000000000"), ""); // id do Instagram não é telefone
+assert.equal(formatPhone("ig:17841400000000000"), "");
 assert.equal(formatPhone("5567991112222"), "(67) 99111-2222");
 console.log("Telefones reconhecidos em qualquer formato");
 

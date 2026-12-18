@@ -10,18 +10,23 @@ let sb,
   company = null,
   account = "",
   channel = null, // número de WhatsApp ligado ao robô
+  insta = null, // conta do Instagram ligada ao Direct
   notify = () => {},
   ready = false;
 const snap = new Map(); // última versão confirmada no banco, por linha
 
+// Contatos do Instagram são guardados como "ig:<id>", que não é telefone
+const isInsta = (id) => String(id || "").startsWith("ig:");
 const digits = (v) => String(v || "").replace(/\D/g, "");
 // DDD + 8 últimos dígitos: igual com ou sem 55 e com ou sem o nono dígito
 function phoneKey(v) {
+  if (isInsta(v)) return "";
   let d = digits(v).replace(/^0+/, "");
   if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
   return d.length >= 10 ? d.slice(0, 2) + d.slice(-8) : "";
 }
 function formatPhone(v) {
+  if (isInsta(v)) return "";
   const d = digits(v);
   if (!d.startsWith("55") || d.length < 12) return d ? "+" + d : "";
   return `(${d.slice(2, 4)}) ${d.slice(4, -4)}-${d.slice(-4)}`;
@@ -48,7 +53,7 @@ const MEDIA = {
 };
 
 // ---------------------------------------------------------------- conversões
-const DERIVED = ["id", "name", "phone", "stage", "messages", "contactId", "chatId", "chatStatus"];
+const DERIVED = ["id", "name", "phone", "stage", "messages", "contactId", "chatId", "chatStatus", "chatChannel"];
 function clientRow(l) {
   const dados = {};
   for (const [k, v] of Object.entries(l)) {
@@ -93,17 +98,18 @@ function clientFrom(row) {
     stage: row.etapa,
     contactId: row.contato_id || "",
     chatId: "",
+    chatChannel: "",
     chatStatus: "",
     messages: (notes || []).map((m) => ({ ...m, note: true })),
   };
 }
-const messageFrom = (m) => ({
+const messageFrom = (channel) => (m) => ({
   id: m.id,
   from: m.direcao === "entrada" ? "client" : m.autor === "bot" ? "lia" : "human",
   text: m.texto || MEDIA[m.tipo] || "Mensagem",
   at: m.criado_em,
   time: clock(m.criado_em),
-  channel: "whatsapp",
+  channel,
   media: m.midia ? m.tipo : "",
   failed: m.status === "falhou" ? m.erro || "Não entregue" : "",
   delivery: m.direcao === "saida" ? m.status : "",
@@ -282,10 +288,12 @@ async function load() {
       all(() => from("imoveis").order("id")),
       all(() => from("crm_visitas").order("id")),
       sb.from("crm_config").select("dados").eq("empresa_id", company.id).maybeSingle(),
-      from("canais_whatsapp", "id,nome,numero_exibicao,ativo,phone_number_id,waba_id"),
+      from("canais_whatsapp", "id,tipo,nome,numero_exibicao,ativo,erro,phone_number_id,waba_id"),
     ]);
   for (const r of [recentMsgs, config, numbers]) if (r.error) throw r.error;
-  channel = numbers.data.find((c) => c.ativo) || null;
+  channel = numbers.data.find((c) => c.ativo && c.tipo !== "instagram") || null;
+  insta = numbers.data.find((c) => c.ativo && c.tipo === "instagram") || null;
+  const instaContacts = new Set(contacts.filter((c) => isInsta(c.wa_id)).map((c) => c.id));
 
   // Contato novo no WhatsApp: liga ao cliente com o mesmo telefone ou cria a ficha
   const linked = new Set(clients.map((c) => c.contato_id).filter(Boolean));
@@ -307,9 +315,9 @@ async function load() {
         create.push({
           empresa_id: company.id,
           contato_id: c.id,
-          nome: c.nome || formatPhone(c.wa_id),
-          telefone: formatPhone(c.wa_id),
-          dados: { channel: "whatsapp" },
+          nome: c.nome || formatPhone(c.wa_id) || "Cliente do Instagram",
+          telefone: formatPhone(c.wa_id) || null,
+          dados: { channel: isInsta(c.wa_id) ? "instagram" : "whatsapp" },
         });
     }
     if (create.length) {
@@ -344,12 +352,13 @@ async function load() {
     const chat = own[0];
     if (chat) {
       l.chatId = chat.id;
+      l.chatChannel = instaContacts.has(row.contato_id) ? "instagram" : "whatsapp";
       l.chatStatus = chat.status;
       l.ai = chat.status === "bot";
       l.handoff = chat.status === "aguardando";
       l.windowAt = chat.ultima_entrada_em;
       l.lastInbound = chat.ultima_entrada_em || chat.criado_em;
-      const msgs = own.flatMap((c) => msgsBy.get(c.id) || []).map(messageFrom);
+      const msgs = own.flatMap((c) => msgsBy.get(c.id) || []).map(messageFrom(l.chatChannel));
       const known = new Set(msgs.map((m) => m.id));
       // Conversa aberta antes pode ter histórico mais antigo que o lote recente
       const older =
@@ -360,7 +369,7 @@ async function load() {
           text: chat.ultima_mensagem,
           at: chat.ultima_mensagem_em,
           time: clock(chat.ultima_mensagem_em),
-          channel: "whatsapp",
+          channel: l.chatChannel,
           preview: true,
         });
       l.messages = sortMessages([...l.messages, ...older, ...msgs]);
@@ -507,7 +516,8 @@ async function remove(kind, id) {
 
 // ---------------------------------------------------------------- WhatsApp
 const windowOpen = (l) => !!l.windowAt && Date.now() - Date.parse(l.windowAt) < JANELA;
-const canSend = (l) => !!(channel && l.chatId && l.chatStatus !== "encerrada" && windowOpen(l));
+const canSend = (l, ch = l.chatChannel) =>
+  !!(ch === l.chatChannel && (ch === "instagram" ? insta && !insta.erro : channel) && l.chatId && l.chatStatus !== "encerrada" && windowOpen(l));
 async function call(name, options, fallback = "Não consegui falar com o WhatsApp. Confira a internet.") {
   const { data, error } = await sb.functions.invoke(name, options);
   if (!error) return data;
@@ -556,7 +566,7 @@ async function openThread(l) {
   const before = l.messages.length;
   l.messages = sortMessages([
     ...l.messages.filter((m) => !m.preview && !ids.has(m.id)),
-    ...data.map(messageFrom),
+    ...data.map(messageFrom(l.chatChannel || "whatsapp")),
   ]);
   if (l.messages.length !== before) notify("data");
 }
@@ -623,6 +633,15 @@ const renewNumber = (token) =>
     },
     "Não consegui conectar o número. Confira a internet.",
   );
+async function connectInsta(token) {
+  const { usuario } = await robot("instagram_conectar", { token });
+  await pull();
+  return usuario;
+}
+async function disconnectInsta() {
+  await robot("instagram_desconectar");
+  await pull();
+}
 // Avisos no celular (Web Push), ligados aparelho por aparelho
 const alertsSupported = () =>
   "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -741,6 +760,11 @@ export default {
   robot,
   saveRobot,
   renewNumber,
+  connectInsta,
+  disconnectInsta,
+  get insta() {
+    return insta;
+  },
   alertsSupported,
   alertsDevice,
   alertsOn,

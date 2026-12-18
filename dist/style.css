@@ -3359,3 +3359,10 @@ body:has(dialog[open]) {
   background: #fde7e7;
   color: #a32020;
 }
+#instaForm {
+  align-self: stretch;
+  width: 100%;
+}
+.provider .option + .actions {
+  margin-top: 14px;
+}
