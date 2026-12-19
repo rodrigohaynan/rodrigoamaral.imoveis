@@ -692,6 +692,16 @@ const renewNumber = (token) =>
     },
     "Não consegui conectar o número. Confira a internet.",
   );
+// Número próprio no lugar do atual: registra na Meta, liga ao robô e desliga o antigo
+async function connectNumber(f) {
+  const r = await call(
+    "configurar-canal",
+    { body: { empresa_id: company.id, substituir: true, ...f } },
+    "Não consegui conectar o número. Confira a internet.",
+  );
+  await pull();
+  return r;
+}
 // Devolve { usuario } ou { escolher: [...] } quando o token alcança mais de uma conta
 async function connectInsta(token, usuario) {
   const r = await robot("instagram_conectar", { token, usuario });
@@ -824,6 +834,7 @@ export default {
   saveFinance,
   saveRobot,
   renewNumber,
+  connectNumber,
   connectInsta,
   disconnectInsta,
   get insta() {

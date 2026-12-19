@@ -1733,7 +1733,39 @@ const numberPill = () =>
     ? pill("Sem número", "amber")
     : numberRefused()
       ? pill("Sem acesso da Meta", "red")
-      : pill("Número ligado", "green");
+      : testNumber()
+        ? pill("Número de teste", "amber")
+        : pill("Número ligado", "green");
+// Número de teste da Meta só conversa com os poucos telefones cadastrados lá
+const testNumber = () =>
+  !!cloud.channel && (/^test number$/i.test(cloud.channel.nome || "") || /^\+?1\s*\(?555/.test(cloud.channel.numero_exibicao || ""));
+const PHONES = "https://business.facebook.com/latest/whatsapp_manager/phone_numbers";
+function numberNotice() {
+  if (!testNumber() && cloud.channel) return "";
+  return `<div class="info-box">${icon("warning")}<span>${cloud.channel ? "Este é o número de teste da Meta. Ele não atende clientes: só fala com os telefones que você cadastrou lá." : "O robô ainda não tem número de WhatsApp."}</span></div><p>${button("Conectar meu número", "newNumber", true, "phone")}</p>`;
+}
+function newNumber() {
+  modal(
+    "Conectar número de WhatsApp",
+    `<div class="info-box">${icon("warning")}<span>Use um chip que não esteja em nenhum WhatsApp. Não use o (67) 99313-1112: para entrar aqui, ele teria de sair do aplicativo e você perderia as conversas.</span></div>
+    <ol class="steps"><li>${sourceLink(PHONES, "Adicione o número na Meta ↗")} e confirme pelo código do SMS</li><li>${sourceLink(META, "Abra a configuração da API ↗")}, escolha o número novo e copie os dois códigos e o token</li><li>Cole abaixo</li></ol>` +
+      form(
+        field("Identificação do número de telefone", "phone_number_id", "", "text", 'required inputmode="numeric" autocomplete="off"', true) +
+          field("Identificação da conta do WhatsApp Business", "waba_id", "", "text", 'required inputmode="numeric" autocomplete="off"', true) +
+          field("Token da Meta", "access_token", "", "password", 'required autocomplete="off"', true) +
+          field("Crie um PIN de 6 números e anote", "pin", "", "text", 'required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"', true) +
+          '<p class="sub full">Guarde: a Meta pede esse PIN se você mudar o número de sistema.</p>',
+        "Conectar",
+      ),
+    async (f) => {
+      const r = await cloud.connectNumber(f);
+      closeModal();
+      toast(`Número ${r.canal?.numero_exibicao || ""} conectado ao robô.`);
+      await loadBot();
+      render();
+    },
+  );
+}
 function numberForm() {
   if (!cloud.channel || !numberRefused()) return "";
   return `<p>A Meta parou de aceitar o acesso do número ${esc(cloud.channel.numero_exibicao || "")}. As mensagens chegam, mas nenhuma resposta sai.</p><ol class="steps"><li>${sourceLink(META, "Gere um novo token na Meta ↗")}</li><li>Cole abaixo e toque em Conectar</li></ol>
@@ -1850,7 +1882,7 @@ function lia() {
       waiting = chats.filter((l) => l.handoff).length;
     return (
       title("Robô do WhatsApp", "Conversa com o cliente e passa para você na hora certa.") +
-      `<div class="two">${robotStatus()}<section class="card panel">${head("Agora", numberPill())}${numberForm()}${facts([
+      `<div class="two">${robotStatus()}<section class="card panel">${head("Agora", numberPill())}${numberNotice()}${numberForm()}${facts([
         ["Com o robô", String(chats.filter((l) => l.ai).length)],
         ["Esperando você", String(waiting)],
         ["Com você", String(chats.filter((l) => l.chatStatus === "humano").length)],
@@ -2123,6 +2155,8 @@ function doAction(action) {
       return toast("Dados de exemplo restaurados.");
     case "import":
       return importFile();
+    case "newNumber":
+      return newNumber();
     case "editFinance":
       return editFinance(id);
     case "showCpf":
