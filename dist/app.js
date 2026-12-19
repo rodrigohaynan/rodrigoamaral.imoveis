@@ -536,6 +536,7 @@ function editLead(id, stage = stages[0]) {
         field("Entrada estimada (R$)", "entry", m.entry, "number", "min=0 step=1") +
         field("Bairro / região", "neighborhood", m.neighborhood) +
         field("Preferências", "preferences", m.preferences, "text", "", true) +
+        `<div class="field full"><label for="f-extra">Outros dados (um por linha, como “Pets: 2 cães”)</label><textarea id="f-extra" name="extra" rows="${Math.min(8, Object.keys(l.extra || {}).length + 2)}" maxlength="4000">${esc(extraText(l.extra))}</textarea></div>` +
         selectField("Interesse", "status", ["Frio", "Morno", "Quente"], l.status) +
         selectField(
           "Permissão para follow-up",
@@ -572,6 +573,7 @@ function editLead(id, stage = stages[0]) {
         beds: +f.beds,
         status: f.status,
         consent: f.consent,
+        extra: extraFrom(f.extra),
         broker: "Rodrigo Amaral",
       };
       if (id) {
@@ -1327,8 +1329,74 @@ function newAppointment(leadId, propertyId, id) {
 }
 
 // Conversations
+const FINANCE = {
+  fin_nome: "Nome completo",
+  fin_cpf: "CPF",
+  fin_nascimento: "Nascimento",
+  fin_telefone: "Telefone",
+  fin_estado_civil: "Estado civil",
+  fin_dependentes: "Dependentes",
+  fin_renda: "Renda mensal",
+  fin_tipo_renda: "Tipo de renda",
+  fin_compor: "Mais alguém na renda",
+  fin_fgts: "3 anos de FGTS",
+  fin_fgts_saldo: "Saldo de FGTS",
+  fin_entrada: "Entrada",
+  fin_valor: "Valor do imóvel",
+  fin_cidade: "Cidade do imóvel",
+  fin_categoria: "Categoria",
+  fin_beneficio: "Já teve financiamento ou subsídio",
+  fin_imovel_cidade: "Já tem imóvel na cidade",
+  fin_restricao: "Restrição no nome",
+  fin_conta_caixa: "Conta na Caixa",
+};
+const cpfText = (v) => String(v).replace(/\D/g, "").replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") || String(v);
+const financeText = (k, v) =>
+  k === "fin_cpf" ? cpfText(v) : /renda$|entrada|valor|saldo/.test(k) && /^\d+$/.test(v) ? money(+v) : String(v);
+function financeContent(l) {
+  const rows = Object.entries(FINANCE).filter(([k]) => l.finance?.[k]);
+  if (!rows.length) return "";
+  return `<div class="finance">${head("Dados da simulação", btnIcon("edit", "editFinance:" + l.id, "Editar dados da simulação"))}
+  <dl>${rows
+    .map(([k, label]) => {
+      const text = financeText(k, l.finance[k]);
+      return `<div><dt>${label}</dt><dd>${k === "fin_cpf" ? `<button type="button" class="reveal" data-action="showCpf:${l.id}" aria-label="Mostrar CPF">•••.•••.•••-${esc(text.slice(-2))} <u>ver</u></button>` : esc(text)}</dd></div>`;
+    })
+    .join("")}</dl>${button("Copiar para a simulação", "copyFinance:" + l.id, false, "link")}</div>`;
+}
+function editFinance(id) {
+  const l = lead(id);
+  modal(
+    "Dados da simulação",
+    form(
+      Object.entries(FINANCE)
+        .map(([k, label]) => field(label, k, l.finance?.[k] || "", "text", 'maxlength="120"', k === "fin_nome"))
+        .join(""),
+    ),
+    async (f) => {
+      const row = Object.fromEntries(Object.keys(FINANCE).map((k) => [k, f[k].trim()]));
+      for (const k of ["fin_cpf", "fin_renda", "fin_entrada", "fin_valor", "fin_fgts_saldo"])
+        if (/^(R\$)?[\d.,\s-]+$/.test(row[k])) row[k] = row[k].replace(/,\d{1,2}$/, "").replace(/\D/g, "");
+      await cloud.saveFinance(l, row);
+      closeModal();
+      render();
+      toast("Dados salvos.");
+    },
+  );
+}
+// "Campo: valor", um por linha
+const extraText = (extra) => Object.entries(extra || {}).map(([k, v]) => `${k}: ${v}`).join("\n");
+const extraFrom = (text) =>
+  Object.fromEntries(
+    text
+      .split("\n")
+      .map((x) => x.match(/^\s*([^:]{1,40}?)\s*:\s*(.{1,200}?)\s*$/))
+      .filter(Boolean)
+      .map(([, k, v]) => [k, v]),
+  );
 function detailsContent(l) {
   const m = memory(l),
+    wanted = prop(m.propertyId),
     suggestions = selectMatches(l).slice(0, 3);
   return `<div class="detailhead">${head("Ficha do cliente", btnIcon("edit", "editLead:" + l.id, "Editar ficha"))}
   ${stageMenu(l)}${facts([
@@ -1340,13 +1408,16 @@ function detailsContent(l) {
     ["Tipo", m.type],
     ["Quartos", l.beds],
     ["Pagamento", m.payment],
-    ["Entrada", m.entry && money(m.entry)],
+    ["Entrada", +(m.entry || l.finance?.fin_entrada) > 0 && money(+(m.entry || l.finance.fin_entrada))],
     ["Preferências", m.preferences],
+    ["Imóvel de interesse", wanted && `${wanted.code ? wanted.code + " - " : ""}${wanted.title}`],
+    ...Object.entries(l.extra || {}),
     ["Telefone", l.phone],
     ["E-mail", l.email],
     ["Origem", channels[l.channel]],
     ["Follow-up", l.consent],
-  ])}${sourceLink(m.originUrl, "Anúncio de origem ↗")}
+  ])}${sourceLink(m.originUrl, "Anúncio de origem ↗")}${real && l.chatId ? `<p class="sub reread">${link("Atualizar pela conversa", "readClient:" + l.id, "spark")}</p>` : ""}
+  ${financeContent(l)}
   <div class="actions">${page === "inbox" ? "" : button("Conversar", "open:" + l.id, true, "messages")}${button("Agendar visita", "newAppointment:" + l.id, page === "inbox", "calendarPlus")}</div>
   ${suggestions.length ? `<h3>Imóveis compatíveis</h3>${suggestions.map((p) => `<button class="suggest" data-action="property:${p.id}">${photo(p)}<span class="rowcontent"><b>${esc(p.title)}</b><small>${pPrice(p)}</small></span></button>`).join("")}` : ""}</div>`;
 }
@@ -2052,6 +2123,30 @@ function doAction(action) {
       return toast("Dados de exemplo restaurados.");
     case "import":
       return importFile();
+    case "editFinance":
+      return editFinance(id);
+    case "showCpf":
+      return modal("CPF", `<p class="bigcpf">${esc(cpfText(lead(id).finance.fin_cpf))}</p>`);
+    case "copyFinance": {
+      const f = lead(id).finance;
+      const text = Object.entries(FINANCE)
+        .filter(([k]) => f[k])
+        .map(([k, label]) => `${label}: ${financeText(k, f[k])}`)
+        .join("\n");
+      return navigator.clipboard
+        .writeText(text)
+        .then(() => toast("Dados copiados, com o CPF. Cole só onde for seguro."))
+        .catch(() => modal("Dados da simulação", `<p style="white-space:pre-line">${esc(text)}</p>`));
+    }
+    case "readClient": {
+      const open = $("#modal").open;
+      toast("Lendo a conversa...");
+      return cloud.readClient(lead(id)).then((n) => {
+        render();
+        if (open) modal(lead(id).name, detailsContent(lead(id)));
+        toast(n ? "Ficha atualizada com o que o cliente contou." : "Nada novo na conversa.");
+      }, (e) => toast(e.message));
+    }
     case "copyPage": {
       const url = propertyLink(prop(id));
       return navigator.clipboard

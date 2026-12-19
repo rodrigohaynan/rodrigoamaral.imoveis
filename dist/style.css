@@ -3376,3 +3376,30 @@ body:has(dialog[open]) {
   display: block;
   margin-top: 5px;
 }
+.finance {
+  margin-top: 26px;
+}
+.finance .btn {
+  margin-top: 14px;
+  width: 100%;
+}
+.reread {
+  margin: 12px 0 0;
+}
+.reveal {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.reveal u {
+  color: var(--green);
+  margin-left: 6px;
+}
+.bigcpf {
+  font-size: 26px;
+  font-weight: 660;
+  user-select: all;
+}

@@ -53,7 +53,7 @@ const MEDIA = {
 };
 
 // ---------------------------------------------------------------- conversões
-const DERIVED = ["id", "name", "phone", "stage", "messages", "contactId", "chatId", "chatStatus", "chatChannel", "instaUser"];
+const DERIVED = ["id", "name", "phone", "stage", "messages", "contactId", "chatId", "chatStatus", "chatChannel", "instaUser", "finance", "leadId"];
 function clientRow(l) {
   const dados = {};
   for (const [k, v] of Object.entries(l)) {
@@ -239,6 +239,12 @@ function fillFromBot(l, d) {
   if (blank.stage === "Novo contato" && l.intent !== "Indefinido") l.stage = "Qualificado";
 }
 
+const financeOf = (leads) =>
+  Object.fromEntries(
+    Object.entries(Object.assign({}, ...leads.map((x) => x.dados))).filter(
+      ([k, v]) => /^fin_(?!.*_(qual|opcao)$)/.test(k) && v,
+    ),
+  );
 // ---------------------------------------------------------------- leitura
 async function all(build) {
   const rows = [];
@@ -387,6 +393,10 @@ async function load() {
       if (l.followBase && l.lastInbound > l.followBase) l.followups = [];
     }
     memory(l);
+    // Dados da simulação ficam no lead do robô: aqui só aparecem, não são copiados para a ficha
+    const bot = (leadsBy.get(row.contato_id) || []).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
+    l.leadId = bot.at(-1)?.id || "";
+    l.finance = financeOf(bot);
     return l;
   });
   state.leads = merge(state.leads, next, clientRow);
@@ -641,6 +651,30 @@ const robot = (acao, extra = {}) =>
     { body: { acao, empresa_id: company.id, ...extra } },
     "Não consegui falar com o robô. Confira a internet.",
   );
+// Relê a conversa e preenche o que falta na ficha. Devolve quantos dados entraram.
+async function readClient(l) {
+  const { novos } = await robot("completar_ficha", { conversa_id: l.chatId });
+  if (novos) await pull();
+  return novos;
+}
+async function saveFinance(l, finance) {
+  let dados = finance;
+  if (l.leadId) {
+    const { data } = await sb.from("leads").select("dados").eq("id", l.leadId).maybeSingle();
+    dados = { ...data?.dados, ...finance };
+  }
+  const { error } = l.leadId
+    ? await sb.from("leads").update({ dados }).eq("id", l.leadId)
+    : await sb.from("leads").upsert({
+        empresa_id: company.id,
+        contato_id: l.contactId,
+        conversa_id: l.chatId || null,
+        origem: l.channel === "instagram" ? "instagram" : "whatsapp",
+        dados,
+      });
+  if (error) throw new Error(friendly(error, "Não consegui salvar."));
+  await pull();
+}
 async function saveRobot(ia) {
   company.config = { ...(company.config || {}), ia: (await robot("salvar", { ia })).ia };
 }
@@ -786,6 +820,8 @@ export default {
   nextCode,
   robot,
   readPrints,
+  readClient,
+  saveFinance,
   saveRobot,
   renewNumber,
   connectInsta,
@@ -810,4 +846,4 @@ export default {
     return dirty.size;
   },
 };
-export { phoneKey, formatPhone, propertyFrom, clientFrom, fillFromBot };
+export { financeOf, phoneKey, formatPhone, propertyFrom, clientFrom, fillFromBot };

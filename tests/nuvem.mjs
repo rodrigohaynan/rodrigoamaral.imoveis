@@ -41,3 +41,14 @@ assert.equal(propertyFrom({ ...base, ativo: true, crm: {} }).status, "Disponíve
 assert.equal(propertyFrom({ ...base, ativo: false, crm: { status: "Disponível" } }).status, "Indisponível");
 assert.equal(propertyFrom({ ...base, ativo: false, crm: { status: "Reservado" } }).status, "Reservado");
 console.log("Imóvel pausado no Cotidiana Atende sai das sugestões do CRM");
+{
+  const { financeOf } = await import("../dist/cloud.js");
+  assert.deepEqual(
+    financeOf([
+      { dados: { fin_renda: "9000", fin_fgts: "Sim", tipo: "Casa" } },
+      { dados: { fin_renda: "11000", fin_fgts: "", fin_cidade_qual: "Outra" } },
+    ]),
+    { fin_renda: "11000" },
+  );
+  console.log("Dados da simulação: vale o mais recente, e campo apagado não volta");
+}
