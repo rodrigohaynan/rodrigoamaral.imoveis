@@ -480,8 +480,14 @@ function selectMatches(l) {
       (!m.neighborhood || norm(p.neighborhood).includes(norm(m.neighborhood))),
   );
 }
+// Página do imóvel no site do corretor. É o único link que vai para o cliente:
+// o do anúncio de origem (p.url) serve só para importar e conferir.
+let site = "";
+const setSite = (url) => (site = /^https:\/\/[^\s/]+/.test(url || "") ? url.replace(/\/+$/, "") : "");
+const propertyLink = (p) =>
+  site && p?.code && p.status === "Disponível" ? `${site}/imovel/${encodeURIComponent(p.code)}` : "";
 function listingText(p) {
-  return `${p.title} — ${p.price ? money(p.price) : "valor sob consulta"}${p.intent === "Temporada" ? "/diária" : p.intent === "Locação anual" ? "/mês" : ""}, ${[p.beds && p.beds + (p.beds === 1 ? " quarto" : " quartos"), p.baths && p.baths + (p.baths === 1 ? " banheiro" : " banheiros"), p.neighborhood, p.city].filter(Boolean).join(", ")}.${p.demo ? " (exemplo)" : p.sourceId && !isCurrent(p) ? " (preço/disponibilidade a confirmar)" : ""}${p.url ? " " + p.url : ""}`;
+  return `${p.title} — ${p.price ? money(p.price) : "valor sob consulta"}${p.intent === "Temporada" ? "/diária" : p.intent === "Locação anual" ? "/mês" : ""}, ${[p.beds && p.beds + (p.beds === 1 ? " quarto" : " quartos"), p.baths && p.baths + (p.baths === 1 ? " banheiro" : " banheiros"), p.neighborhood, p.city].filter(Boolean).join(", ")}.${p.demo ? " (exemplo)" : p.sourceId && !isCurrent(p) ? " (preço/disponibilidade a confirmar)" : ""}${propertyLink(p) ? " " + propertyLink(p) : ""}`;
 }
 function chooseQuestion(l, excluded = []) {
   let m = memory(l),
@@ -1138,6 +1144,8 @@ export {
   findSlots,
   selectMatches,
   listingText,
+  propertyLink,
+  setSite,
   receive,
   followupQueue,
   googleLink,

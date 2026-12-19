@@ -2,7 +2,7 @@
 // As conversas, contatos e imóveis são os mesmos do robô de WhatsApp. O que é só do
 // CRM fica em crm_clientes, crm_visitas e crm_config (supabase/crm.sql).
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
-import { state, norm, memory, useRemote } from "./core.js";
+import { state, norm, memory, setSite, useRemote } from "./core.js";
 
 const configured = /^https:\/\//.test(SUPABASE_URL) && !!SUPABASE_ANON_KEY;
 const JANELA = 24 * 60 * 60 * 1000;
@@ -744,6 +744,7 @@ async function start() {
   if (!list.length)
     throw new Error("Esta conta não tem uma empresa imobiliária no Cotidiana Atende. Crie por lá.");
   company = list.find((e) => /rodrigo/i.test(e.nome)) || list[0];
+  setSite(company.config?.site);
   useRemote(save);
   try {
     await load();

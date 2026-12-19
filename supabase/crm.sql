@@ -109,3 +109,23 @@ commit;
 
 -- Faz a API reconhecer as tabelas novas na hora
 notify pgrst, 'reload schema';
+
+-- Página pública do imóvel. Só funciona para a empresa que tem um site em
+-- config.site, só mostra imóvel disponível e nunca devolve o link de origem.
+create or replace function public.imovel_publico(p_empresa uuid, p_codigo text)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'codigo', i.codigo, 'titulo', i.titulo, 'tipo', i.tipo,
+    'modalidade', coalesce(nullif(i.crm->>'intent', ''), case i.finalidade when 'venda' then 'Comprar' else 'Locação anual' end),
+    'bairro', i.bairro, 'cidade', i.cidade, 'uf', i.uf, 'valor', i.valor,
+    'quartos', i.quartos, 'banheiros', i.crm->'baths', 'area', i.area_m2, 'descricao', i.descricao,
+    'capa', i.foto_url, 'fotos', coalesce(i.crm->'photos', '[]'::jsonb))
+  from public.imoveis i join public.empresas e on e.id = i.empresa_id
+  where i.empresa_id = p_empresa and lower(i.codigo) = lower(trim(p_codigo))
+    and coalesce(e.config->>'site', '') <> ''
+    -- temporada fica com ativo = false para o robô, mas pode ter página
+    and (i.ativo or (i.crm->>'intent' = 'Temporada' and i.crm->>'status' = 'Disponível'))
+  limit 1;
+$$;
+revoke execute on function public.imovel_publico(uuid, text) from public;
+grant execute on function public.imovel_publico(uuid, text) to anon, authenticated, service_role;

@@ -29,6 +29,7 @@ import {
   findSlots,
   selectMatches,
   listingText,
+  propertyLink,
   receive,
   followupQueue,
   googleLink,
@@ -225,7 +226,7 @@ function editProperty(id, sourceId = "", draft = null) {
             '<div class="full" id="photoBox"></div>'
           : "") +
         `<div class="field full"><label for="f-sourceId">Origem do imóvel</label><select id="f-sourceId" name="sourceId"><option value="">${real ? "Captação própria" : "Cadastro próprio / demonstrativo"}</option>${state.sources.map((s) => `<option value="${esc(s.id)}" ${s.id === p.sourceId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}${draft?.newSource ? `<option value="new" selected>${esc(draft.newSource)}</option>` : ""}</select></div>` +
-        field("Link do anúncio ou publicação", "url", p.url, "url", "", true) +
+        field("Link de origem (só para você, não vai para o cliente)", "url", p.url, "url", "", true) +
         selectField(
           "Tipo",
           "type",
@@ -1168,7 +1169,7 @@ function propertyInfo(id) {
         ["Conferência", p.checkedAt && displayDate(p.checkedAt)],
         ["Preço anterior", p.priceHistory?.length ? money(p.priceHistory.at(-1).old) : null],
       ],
-    )}${p.demo ? hint("Imóvel e foto de demonstração.") : p.sourceId && !isCurrent(p) ? hint("Confira o anúncio antes de recomendar este imóvel.", "warning") : ""}<div class="formactions">${sourceLink(p.url)}${botLink ? button("Copiar link do WhatsApp", "copyLink:" + id, false, "link") : ""}${button("Editar", "editProperty:" + id, false, "edit")}${button("Agendar visita", "newAt:" + id, true, "calendarPlus")}</div>`,
+    )}${p.demo ? hint("Imóvel e foto de demonstração.") : p.sourceId && !isCurrent(p) ? hint("Confira o anúncio antes de recomendar este imóvel.", "warning") : ""}${safeURL(p.url) ? `<p class="sub"><a href="${esc(safeURL(p.url))}" target="_blank" rel="noopener noreferrer">Anúncio de origem ↗</a> · só para você</p>` : ""}<div class="formactions">${propertyLink(p) ? sourceLink(propertyLink(p), "Ver página ↗") + button("Copiar link do imóvel", "copyPage:" + id, false, "link") : ""}${botLink ? button("Copiar link do WhatsApp", "copyLink:" + id, false, "link") : ""}${button("Editar", "editProperty:" + id, false, "edit")}${button("Agendar visita", "newAt:" + id, true, "calendarPlus")}</div>`,
   );
 }
 function sourcePage() {
@@ -2051,6 +2052,13 @@ function doAction(action) {
       return toast("Dados de exemplo restaurados.");
     case "import":
       return importFile();
+    case "copyPage": {
+      const url = propertyLink(prop(id));
+      return navigator.clipboard
+        .writeText(url)
+        .then(() => toast("Link copiado. Cole na conversa, na bio ou no story."))
+        .catch(() => modal("Link do imóvel", `<p>${esc(url)}</p>`));
+    }
     case "copyLink": {
       const url = waLink(
         cloud.channel.numero_exibicao,

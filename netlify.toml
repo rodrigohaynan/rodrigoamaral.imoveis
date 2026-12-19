@@ -4,6 +4,10 @@
   command = "node scripts/config.mjs"
   publish = "dist"
 
+[[edge_functions]]
+  path = "/imovel/*"
+  function = "imovel"
+
 [[headers]]
   for = "/*"
   [headers.values]
