@@ -119,7 +119,17 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'modalidade', coalesce(nullif(i.crm->>'intent', ''), case i.finalidade when 'venda' then 'Comprar' else 'Locação anual' end),
     'bairro', i.bairro, 'cidade', i.cidade, 'uf', i.uf, 'valor', i.valor,
     'quartos', i.quartos, 'banheiros', i.crm->'baths', 'area', i.area_m2, 'descricao', i.descricao,
-    'capa', i.foto_url, 'fotos', coalesce(i.crm->'photos', '[]'::jsonb))
+    'capa', i.foto_url, 'fotos', coalesce(i.crm->'photos', '[]'::jsonb),
+    -- até 4 outros disponíveis: mesma modalidade primeiro, depois o preço mais próximo
+    'outros', coalesce((
+      select jsonb_agg(o.dados) from (
+        select jsonb_build_object('codigo', x.codigo, 'titulo', x.titulo, 'bairro', x.bairro, 'cidade', x.cidade,
+          'valor', x.valor, 'capa', x.foto_url, 'quartos', x.quartos, 'area', x.area_m2,
+          'modalidade', case x.finalidade when 'venda' then 'Comprar' else 'Locação anual' end) as dados
+        from public.imoveis x
+        where x.empresa_id = i.empresa_id and x.id <> i.id and x.ativo and x.foto_url is not null
+        order by (x.finalidade = i.finalidade) desc, abs(coalesce(x.valor, 0) - coalesce(i.valor, 0)) limit 4) o
+    ), '[]'::jsonb))
   from public.imoveis i join public.empresas e on e.id = i.empresa_id
   where i.empresa_id = p_empresa and lower(i.codigo) = lower(trim(p_codigo))
     and coalesce(e.config->>'site', '') <> ''
