@@ -1,7 +1,7 @@
 # Rodrigo Amaral | CRM Imobiliário
 
 CRM de atendimento, funil, imóveis e agenda de visitas, para celular e computador.
-[Abrir o site](https://rodrigoamaral-imoveis.netlify.app/)
+[Abrir o site](https://rodrigoamaralimoveis.com.br/) · [CRM](https://rodrigoamaralimoveis.com.br/painel)
 
 O mesmo site funciona de dois jeitos:
 

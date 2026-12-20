@@ -1,5 +1,5 @@
-// HTML da página pública do imóvel. Funciona sem JavaScript; dist/imovel.js só
-// acrescenta setas, miniaturas, tela cheia e o compartilhar do celular.
+// HTML da parte pública: catálogo e página do imóvel. Funciona sem JavaScript;
+// dist/imovel.js acrescenta a galeria e dist/catalogo.js, a busca.
 export const EMPRESA = "380e70d8-bdaa-489f-9d38-3af0bcc00c25";
 const CORRETOR = { nome: "Rodrigo Amaral", creci: "CRECI-MS 6256", whatsapp: "5567993131112", instagram: "rodrigoamaral.imoveis" };
 
@@ -97,6 +97,7 @@ a:focus-visible,button:focus-visible,.fotos:focus-visible{outline:3px solid #4f9
 .topo{background:var(--marinho);color:#fff}
 .topo .faixa{display:flex;align-items:center;gap:12px;padding-block:10px}
 .topo img{width:44px;height:44px;border-radius:50%}
+.topo a{text-decoration:none}.marca{display:flex;align-items:center;gap:12px}.todos{margin-left:auto;font-size:15px;font-weight:600;padding:11px 0;text-align:right;line-height:1.25}
 .topo b{display:block;font-size:17px;line-height:1.2}.topo small{color:#b9c4d2;font-size:13px}
 .palco{background:var(--marinho)}.palco .faixa{padding-inline:0}.moldura{position:relative;min-width:0}
 .fotos{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
@@ -150,16 +151,41 @@ h2{font-size:22px;line-height:1.25;letter-spacing:-.035em;font-weight:700;margin
 .trilho img{display:block;width:100%;height:160px;object-fit:cover}
 .trilho div{padding:13px 14px 16px}.trilho b{font-size:19px;letter-spacing:-.03em;color:var(--mata)}
 .trilho p{line-height:1.35;margin:3px 0 6px;font-weight:560}.trilho span{color:var(--aco);font-size:14px}
-footer{color:var(--aco);font-size:14px;padding-block:24px}
+footer{color:var(--aco);font-size:14px;padding-block:24px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 24px}
+footer a{text-decoration:none;padding:8px 0;margin:-8px 0}footer a:hover{text-decoration:underline}
+.abre{background:var(--marinho);color:#fff;padding-block:26px 30px}
+.abre h1{max-width:19ch;margin:0 0 18px}
+.busca{display:none;gap:10px;grid-template-columns:1fr 1fr}.com-busca .busca{display:grid}
+.busca input,.busca select{width:100%;min-height:50px;border:0;border-radius:8px;padding:0 14px;font:inherit;color:var(--tinta);background:#fff}
+.busca input{grid-column:1/-1}.busca input::placeholder{color:#66758a;opacity:1}
+.busca :focus-visible{outline:3px solid var(--lima);outline-offset:2px}
+.modos{grid-column:1/-1;display:flex;gap:8px;border:0;padding:0;margin:0}
+.modos label{position:relative;flex:1;max-width:170px;cursor:pointer}.modos input{position:absolute;inset:0;width:100%;min-height:0;height:100%;opacity:0;cursor:pointer}
+.modos span{display:grid;place-items:center;min-height:46px;border:1px solid #4b5b70;border-radius:8px;font-weight:600}
+.modos input:checked+span{background:var(--lima);border-color:var(--lima);color:var(--tinta)}
+.modos input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
+.contagem{color:var(--aco);padding-block:20px 14px}
+.grade{display:grid;gap:26px 22px}
+.grade a{display:flex;flex-direction:column;height:100%;text-decoration:none;border:1.5px solid var(--tinta);border-radius:3px;overflow:hidden;background:#fff}
+.grade img,.grade .semfoto{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--papel)}
+.semfoto{place-content:center;text-align:center;color:var(--aco)}.grade .semfoto{display:grid}
+.grade .info{padding:15px 16px 17px;flex:1}
+.grade .valor{font-size:26px}.grade h2{font-size:18px;line-height:1.3;letter-spacing:-.02em;font-weight:600;margin:5px 0 3px}
+.grade .lugar{color:var(--aco);font-size:15px}
+.fatos{display:flex;border-top:1px solid var(--linha)}
+.fatos li{flex:1;padding:10px 6px;text-align:center;font-size:14px;color:var(--aco);white-space:nowrap}.fatos li+li{border-left:1px solid var(--linha)}.fatos b{color:var(--tinta);font-size:16px}
+.nada{padding:26px 0 8px;max-width:52ch}.nada[hidden]{display:none}
+.pedir{background:var(--papel);margin-top:48px;padding-block:34px 38px}.pedir .faixa{display:grid;gap:34px}
+.pedir h2{margin-bottom:6px}.pedir p{color:#3d4c61;margin-bottom:16px;max-width:46ch}.pedir .botao{max-width:360px}
 .barra{position:fixed;inset:auto 0 0;z-index:2;background:#fff;border-top:1px solid var(--linha);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1.25fr 1fr;gap:10px}
 .vazio{padding-block:56px;text-align:center}.vazio p{max-width:42ch;margin:auto;color:var(--aco)}
 dialog{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#03090f;color:#fff}
 dialog .fotos{height:100%}dialog .fotos div{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;display:grid;place-items:center;height:100%}
 dialog .fotos img{width:100%;height:100%;object-fit:contain}
 .fechar{position:absolute;z-index:1;top:calc(12px + env(safe-area-inset-top));right:14px;min-height:44px;padding:0 18px;border:0;border-radius:99px;background:#fff;color:var(--tinta);font:inherit;font-weight:650;cursor:pointer}
-@media(hover:hover){.botao:hover,.enviar:hover{border-color:var(--tinta)}.trilho a:hover p{text-decoration:underline}}
-@media(min-width:600px){.quadro:not(.duas){grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}.quadro .larga{grid-column:auto}.oferece{grid-template-columns:1fr 1fr}.mapa{height:340px}}
-@media(min-width:960px){body{padding-bottom:0}.barra{display:none}
+@media(hover:hover){.grade a:hover h2{text-decoration:underline}.botao:hover,.enviar:hover{border-color:var(--tinta)}.trilho a:hover p{text-decoration:underline}}
+@media(min-width:600px){.grade{grid-template-columns:1fr 1fr}.pedir .faixa{grid-template-columns:1fr 1fr}.busca{grid-template-columns:2fr 1fr 1fr}.busca input[type=search]{grid-column:auto}.quadro:not(.duas){grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}.quadro .larga{grid-column:auto}.oferece{grid-template-columns:1fr 1fr}.mapa{height:340px}}
+@media(min-width:960px){.grade{grid-template-columns:repeat(3,1fr)}.abre{padding-block:40px 38px}.abre h1{font-size:44px;max-width:22ch;margin-bottom:24px}body{padding-bottom:0}.barra{display:none}
 .palco .faixa{display:grid;grid-template-columns:minmax(0,1fr) 214px;gap:10px;padding:0 20px 20px}
 .palco .faixa.sem{grid-template-columns:1fr}
 .fotos img{height:540px}.com-js .seta{display:grid}
@@ -176,7 +202,14 @@ html:not(.com-js) .palco .faixa{grid-template-columns:1fr}
 .trilho{margin-inline:0;padding-inline:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.trilho a{max-width:400px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}`;
 
-function moldura({ titulo, meta = "", corpo, barra }) {
+const RODAPE = (nota) =>
+  `<footer class="faixa"><span>${nota}</span><a href="/painel" rel="nofollow">Área do corretor</a></footer>`;
+const metas = (lista) =>
+  lista.map(([k, v, attr = "property"]) => `<meta ${attr}="${k}" content="${esc(v)}">\n`).join("");
+
+// catalogo: true quando a página inicial já é o catálogo (senão a marca não leva a lugar nenhum)
+function moldura({ titulo, meta = "", corpo, barra, script = "imovel", catalogo = false, inicio = false }) {
+  const marca = `<img src="/logo-rodrigo-amaral.webp" alt="" width="44" height="44"><div><b>${CORRETOR.nome}</b><small>Corretor de imóveis, ${CORRETOR.creci}</small></div>`;
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -184,14 +217,98 @@ function moldura({ titulo, meta = "", corpo, barra }) {
 <meta name="theme-color" content="#061424">
 ${meta}<link rel="icon" type="image/png" href="/favicon.png?v=2" sizes="96x96"><link rel="apple-touch-icon" href="/assets/apple-180.png">
 <link rel="preload" href="/assets/inter.woff2" as="font" type="font/woff2" crossorigin>
-<style>${CSS}</style><script src="/imovel.js" defer></script></head><body>
-<header class="topo"><div class="faixa"><img src="/logo-rodrigo-amaral.webp" alt="" width="44" height="44"><div><b>${CORRETOR.nome}</b><small>Corretor de imóveis, ${CORRETOR.creci}</small></div></div></header>
+<style>${CSS}</style><script src="/${script}.js" defer></script></head><body>
+<header class="topo"><div class="faixa">${catalogo && !inicio ? `<a class="marca" href="/">${marca}</a><a class="todos" href="/">Ver todos</a>` : `<div class="marca">${marca}</div>`}</div></header>
 <main>${corpo}</main>
 <nav class="barra" aria-label="Falar com o corretor">${barra}</nav>
 </body></html>`;
 }
 
-export function paginaDoImovel(i, origem) {
+const lugar = (o) => [o.bairro, o.cidade].filter(Boolean).join(", ");
+const modo = (o) => (o.modalidade === "Temporada" ? "temporada" : o.modalidade === "Locação anual" ? "alugar" : "comprar");
+const semAcento = (t) => String(t ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+function cartao(o, n) {
+  const capa = https(o.capa),
+    preco = dinheiro(o.valor);
+  const fatos = [
+    [o.quartos, "quarto", "quartos"],
+    [o.banheiros, "banheiro", "banheiros"],
+  ]
+    .filter(([x]) => Number(x) > 0)
+    .map(([x, um, muitos]) => `<li><b>${Number(x)}</b> ${Number(x) === 1 ? um : muitos}</li>`);
+  if (Number(o.area) > 0) fatos.push(`<li><b>${numero(o.area)}</b> m²</li>`);
+  const busca = semAcento([o.titulo, o.tipo, o.bairro, o.cidade, "cod " + o.codigo].join(" "));
+  return `<li data-modo="${modo(o)}" data-quartos="${Number(o.quartos) || 0}" data-valor="${Number(o.valor) || 0}" data-busca="${esc(busca)}"><a href="/imovel/${esc(encodeURIComponent(o.codigo))}">${
+    capa ? `<img src="${esc(capa)}" alt="" width="400" height="300"${n > 2 ? ' loading="lazy"' : ""}>` : '<span class="semfoto">Peça as fotos ao Rodrigo</span>'
+  }<div class="info"><p class="valor">${preco ? `${esc(preco)}${sufixo(o.modalidade) ? `<small>${sufixo(o.modalidade)}</small>` : ""}` : "Sob consulta"}</p><h2>${esc(o.titulo)}</h2><p class="lugar">${esc(lugar(o))}</p></div>${fatos.length ? `<ul class="fatos">${fatos.join("")}</ul>` : ""}</a></li>`;
+}
+
+/** lista: null quando o banco não respondeu. */
+export function paginaDoCatalogo(lista, origem) {
+  const todos = lista || [];
+  const modos = [
+    ["comprar", "Comprar"],
+    ["alugar", "Alugar"],
+    ["temporada", "Temporada"],
+  ].filter(([k]) => todos.some((o) => modo(o) === k));
+  // A cidade entra no título só quando todos os imóveis são dela
+  const cidades = [...new Set(todos.map((o) => (o.cidade || "").trim()).filter(Boolean))];
+  const onde = cidades.length === 1 ? ` em ${cidades[0]}` : "";
+  const oque = { comprar: "à venda", alugar: "para alugar", temporada: "para temporada" };
+  const titulo = `Imóveis ${modos.length ? modos.map(([k]) => oque[k]).join(" e ").replace(/ e (?=.* e )/, ", ") : "com Rodrigo Amaral"}${onde}`;
+  const resumo = `${titulo}, com ${CORRETOR.nome}, corretor de imóveis ${CORRETOR.creci}. Veja fotos, preços e marque uma visita.`;
+  const procuro = zap("Olá, Rodrigo! Não achei no site o imóvel que procuro. Estou procurando: ");
+  const anunciar = zap("Olá, Rodrigo! Quero vender ou alugar o meu imóvel.");
+  const insta = `https://ig.me/m/${CORRETOR.instagram}`;
+  const grupo = (id, rotulo, opcoes) =>
+    `<select id="${id}" aria-label="${rotulo}">${opcoes.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
+  return moldura({
+    titulo: `${titulo} | Rodrigo Amaral`,
+    script: "catalogo",
+    catalogo: true,
+    inicio: true,
+    meta: metas([
+      ["description", resumo, "name"],
+      ["og:type", "website"],
+      ["og:locale", "pt_BR"],
+      ["og:site_name", "Rodrigo Amaral, corretor de imóveis"],
+      ["og:title", titulo],
+      ["og:description", "Veja fotos, preços e marque uma visita com Rodrigo Amaral."],
+      ["og:url", origem + "/"],
+      ["og:image", https(todos.find((o) => https(o.capa))?.capa) || `${origem}/assets/compartilhar.jpg`],
+      ["twitter:card", "summary_large_image", "name"],
+    ]),
+    barra: `<a class="botao cheio" href="${esc(procuro)}" rel="noopener">${icone("zap")}WhatsApp</a><a class="botao" href="${insta}" rel="noopener">Instagram</a>`,
+    corpo: `<div class="abre"><div class="faixa"><h1>${esc(titulo)}</h1>${
+      todos.length > 1
+        ? `<div class="busca" role="search">${
+            modos.length > 1
+              ? `<fieldset class="modos" aria-label="Comprar ou alugar">${[["", "Todos"], ...modos].map(([k, t]) => `<label><input type="radio" name="modo" value="${k}"${k ? "" : " checked"}><span>${t}</span></label>`).join("")}</fieldset>`
+              : ""
+          }<input type="search" id="texto" placeholder="Bairro, tipo ou código" aria-label="Buscar por bairro, tipo ou código" autocomplete="off">${grupo("quartos", "Quartos", [["0", "Quartos"], ["1", "1 ou mais"], ["2", "2 ou mais"], ["3", "3 ou mais"], ["4", "4 ou mais"]])}${grupo("ordem", "Ordenar", [["", "Mais recentes"], ["menor", "Menor preço"], ["maior", "Maior preço"]])}</div>`
+        : ""
+    }</div></div>
+<div class="faixa">${
+      todos.length
+        ? `<p class="contagem" id="contagem" role="status">${todos.length === 1 ? "1 imóvel disponível" : `${todos.length} imóveis disponíveis`}</p><ul class="grade" id="grade">${todos.map(cartao).join("")}</ul><p class="nada" id="nada" hidden>Nenhum imóvel com esses filtros agora. Tire algum filtro ou conte ao Rodrigo o que você procura.</p>`
+        : `<div class="vazio"><p>${lista ? "Os imóveis estão sendo atualizados. Conte ao Rodrigo o que você procura, que ele manda as opções." : "Não consegui abrir os imóveis agora. Atualize a página em instantes ou chame o Rodrigo."}</p></div>`
+    }</div>
+<div class="pedir"><div class="faixa"><div><h2>Não achou o que procura?</h2><p>Diga o bairro, o tipo e quanto pode pagar. O Rodrigo procura para você.</p><a class="botao cheio" href="${esc(procuro)}" rel="noopener">${icone("zap")}Contar o que procuro</a></div>
+<div><h2>Quer vender ou alugar seu imóvel?</h2><p>Conte onde fica e como ele é. O Rodrigo explica os próximos passos.</p><a class="botao" href="${esc(anunciar)}" rel="noopener">Anunciar meu imóvel</a></div></div></div>
+${RODAPE(`${CORRETOR.nome}, ${CORRETOR.creci}. Preço e disponibilidade podem mudar.`)}`,
+  });
+}
+
+const trilho = (lista) =>
+  `<div class="trilho">${lista
+    .map(
+      (o) =>
+        `<a href="/imovel/${esc(encodeURIComponent(o.codigo))}"><img src="${esc(https(o.capa))}" alt="" loading="lazy"><div><b>${esc(dinheiro(o.valor) ? dinheiro(o.valor) + sufixo(o.modalidade) : "Sob consulta")}</b><p>${esc(o.titulo)}</p><span>${esc(lugar(o))}</span></div></a>`,
+    )
+    .join("")}</div>`;
+
+export function paginaDoImovel(i, origem, catalogo = null) {
   const venda = !["Locação anual", "Temporada"].includes(i.modalidade);
   const valor = dinheiro(i.valor);
   const preco = `<p class="valor">${valor ? `${esc(valor)}${sufixo(i.modalidade) ? `<small>${sufixo(i.modalidade)}</small>` : ""}` : "Valor sob consulta"}</p>`;
@@ -223,7 +340,7 @@ export function paginaDoImovel(i, origem) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const meta = [
+  const meta = metas([
     ["description", resumo, "name"],
     ["og:type", "website"],
     ["og:locale", "pt_BR"],
@@ -234,9 +351,7 @@ export function paginaDoImovel(i, origem) {
     ["og:image", fotos[0] || `${origem}/assets/compartilhar.jpg`],
     ["og:image:alt", i.titulo],
     ["twitter:card", "summary_large_image", "name"],
-  ]
-    .map(([k, v, attr = "property"]) => `<meta ${attr}="${k}" content="${esc(v)}">\n`)
-    .join("");
+  ]);
 
   const ref = `imóvel cód. ${i.codigo}`;
   const falar = zap(`Olá, Rodrigo! Quero saber mais sobre o ${ref}: ${link}`);
@@ -248,6 +363,7 @@ export function paginaDoImovel(i, origem) {
 
   return moldura({
     titulo: `${i.titulo} | Rodrigo Amaral`,
+    catalogo: !!catalogo,
     meta,
     barra: bt(falar, "zap", "WhatsApp", true) + bt(visitar, "", "Marcar visita"),
     corpo: `${
@@ -271,25 +387,22 @@ ${bairro ? `<section><h2>Região</h2><iframe class="mapa" title="Mapa da região
 <div class="acoes">${bt(falar, "zap", "Chamar no WhatsApp", true)}${bt(visitar, "visita", "Marcar visita")}${venda ? bt(simular, "", "Pedir simulação de financiamento") : ""}${bt(`https://ig.me/m/${CORRETOR.instagram}`, "", "Chamar no Instagram")}</div></div></aside></div>
 ${
   outros.length
-    ? `<div class="outros"><div class="faixa"><h2>Outros imóveis com o Rodrigo</h2><div class="trilho">${outros
-        .map(
-          (o) =>
-            `<a href="/imovel/${esc(encodeURIComponent(o.codigo))}"><img src="${esc(https(o.capa))}" alt="" loading="lazy"><div><b>${esc(dinheiro(o.valor) ? dinheiro(o.valor) + sufixo(o.modalidade) : "Sob consulta")}</b><p>${esc(o.titulo)}</p><span>${esc([o.bairro, o.cidade].filter(Boolean).join(", "))}</span></div></a>`,
-        )
-        .join("")}</div></div></div>`
+    ? `<div class="outros"><div class="faixa"><h2>Outros imóveis com o Rodrigo</h2>${trilho(outros)}</div></div>`
     : ""
 }
-<footer class="faixa">Preço e disponibilidade podem mudar. Confirme com o Rodrigo.</footer>`,
+${RODAPE("Preço e disponibilidade podem mudar. Confirme com o Rodrigo.")}`,
   });
 }
 
-export function semImovel(codigo = "", falha = false) {
+export function semImovel({ codigo = "", catalogo = null, falha = false } = {}) {
+  const outros = (catalogo || []).filter((o) => https(o.capa)).slice(0, 4);
   const falar = zap(`Olá, Rodrigo! Procuro um imóvel${codigo ? ` e abri o link do cód. ${codigo}` : ""}.`);
   return moldura({
     titulo: "Imóvel | Rodrigo Amaral",
+    catalogo: !!catalogo,
     barra: `<a class="botao cheio" href="${esc(falar)}" rel="noopener">${icone("zap")}WhatsApp</a><a class="botao" href="https://ig.me/m/${CORRETOR.instagram}" rel="noopener">Instagram</a>`,
     corpo: falha
       ? `<div class="faixa vazio"><h1>Não consegui abrir o imóvel agora</h1><p>Atualize a página em instantes ou chame o Rodrigo, que ele manda as fotos.</p></div>`
-      : `<div class="faixa vazio"><h1>Este imóvel não está mais disponível</h1><p>Chame o Rodrigo: ele mostra opções parecidas com o que você procura.</p></div>`,
+      : `<div class="faixa vazio"><h1>Este imóvel não está mais disponível</h1><p>Chame o Rodrigo: ele mostra opções parecidas com o que você procura.</p></div>${outros.length ? `<div class="outros"><div class="faixa"><h2>Imóveis disponíveis agora</h2>${trilho(outros)}</div></div>` : ""}`,
   });
 }

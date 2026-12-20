@@ -21,8 +21,9 @@ self.addEventListener("notificationclick", (e) => {
   const id = e.notification.data.cliente;
   e.waitUntil(
     (async () => {
-      const [janela] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      if (!janela) return self.clients.openWindow(id ? "./?cliente=" + encodeURIComponent(id) : "./");
+      const abertas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const janela = abertas.find((j) => new URL(j.url).pathname.startsWith("/painel"));
+      if (!janela) return self.clients.openWindow(id ? "/painel?cliente=" + encodeURIComponent(id) : "/painel");
       janela.postMessage({ cliente: id });
       return janela.focus();
     })(),

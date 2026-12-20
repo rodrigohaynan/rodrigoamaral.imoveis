@@ -862,7 +862,7 @@ const photo = (p, cls = "") =>
   safeURL(p?.photos?.[0])
     ? `<img class="photo ${cls}" src="${esc(safeURL(p.photos[0]))}" alt="Foto de ${esc(p.title)}" loading="lazy">`
     : p?.demo && /^p[1-6]$/.test(p.id)
-    ? `<img class="photo ${cls}" src="assets/${p.id}.webp" alt="Foto ilustrativa de ${esc(p.title)}" loading="lazy">`
+    ? `<img class="photo ${cls}" src="/assets/${p.id}.webp" alt="Foto ilustrativa de ${esc(p.title)}" loading="lazy">`
     : `<span class="photo placeholder ${cls}">${icon(p?.type === "Terreno" ? "land" : "building2")}</span>`;
 const btnIcon = (i, action, label, cls = "") =>
   `<button type="button" class="iconbtn ${cls}" data-action="${esc(action)}" title="${esc(label)}" aria-label="${esc(label)}">${icon(i)}</button>`;
@@ -1139,7 +1139,7 @@ function properties() {
       "Imóveis",
       `${list.length} ${list.length === 1 ? "imóvel" : "imóveis"} no catálogo${real ? "" : " · Fotos ilustrativas"}`,
       button("Fontes", "go:sources", false, "globe") +
-        button(real ? "Importar por print ou link" : "Importar por link", "importProperty", false, "link") +
+        (real && propertyLink({ code: "x", status: "Disponível" }) ? sourceLink(location.origin + "/", "Ver catálogo ↗") : "") + button(real ? "Importar por print ou link" : "Importar por link", "importProperty", false, "link") +
         button("Novo imóvel", "newProperty", true, "plus"),
     ) +
     `<div class="filters">${searchBox("propSearch", "Imóvel, cidade, bairro ou fonte...", searchProp)}${select("propFilter", "Modalidade", opt(["Comprar", "Locação anual", "Temporada"], "Todas as modalidades"), propFilter)}<label class="check"><input type="checkbox" id="available" ${available ? "checked" : ""}>Só disponíveis</label></div>
@@ -2061,7 +2061,7 @@ function doAction(action) {
     case "profile":
       return modal(
         "Meu perfil",
-        `<div class="brandblock"><img alt="Rodrigo Amaral · Corretor de imóveis" src="logo-rodrigo-amaral.webp"><p>CRECI/MS 6256</p></div>${shortcut(["go:settings", "config", "Configurações"])}${real ? shortcut(["signOut", "logout", "Sair", cloud.account]) : shortcut(["demo", "eye", "Modo demonstração"])}`,
+        `<div class="brandblock"><img alt="Rodrigo Amaral · Corretor de imóveis" src="/logo-rodrigo-amaral.webp"><p>CRECI/MS 6256</p></div>${shortcut(["go:settings", "config", "Configurações"])}${real ? shortcut(["signOut", "logout", "Sair", cloud.account]) : shortcut(["demo", "eye", "Modo demonstração"])}`,
       );
     case "active":
       go("leads");
@@ -2591,12 +2591,12 @@ function refresh() {
 }
 const gate = (content) => {
   $("#app").innerHTML =
-    `<main class="gate"><section class="card"><img src="logo-rodrigo-amaral.webp" alt="Rodrigo Amaral · Corretor de imóveis" width="132" height="132">${content}</section></main>`;
+    `<main class="gate"><section class="card"><img src="/logo-rodrigo-amaral.webp" alt="Rodrigo Amaral · Corretor de imóveis" width="132" height="132">${content}</section></main>`;
 };
 function loginScreen(error = "") {
   document.title = "Entrar · Rodrigo Amaral";
   gate(
-    `<h1>Entrar no CRM</h1><form id="login">${field("E-mail", "email", "", "email", 'required autocomplete="username"')}${field("Senha", "password", "", "password", 'required autocomplete="current-password"')}<p id="loginError" role="alert">${esc(error)}</p><button class="btn primary" type="submit">Entrar</button></form><p class="sub">Use o mesmo login do Cotidiana Atende.</p>${link("Ver demonstração", "startDemo", "eye")}`,
+    `<h1>Entrar no CRM</h1><form id="login">${field("E-mail", "email", "", "email", 'required autocomplete="username"')}${field("Senha", "password", "", "password", 'required autocomplete="current-password"')}<p id="loginError" role="alert">${esc(error)}</p><button class="btn primary" type="submit">Entrar</button></form><p class="sub">Use o mesmo login do Cotidiana Atende.</p><p class="gatelinks">${link("Ver demonstração", "startDemo", "eye")}<a href="/">Voltar ao site</a></p>`,
   );
   $("#login").onsubmit = async (e) => {
     e.preventDefault();

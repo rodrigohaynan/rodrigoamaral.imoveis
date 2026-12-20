@@ -3403,3 +3403,13 @@ body:has(dialog[open]) {
   font-weight: 660;
   user-select: all;
 }
+.gatelinks {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+.gatelinks a {
+  color: var(--muted);
+}

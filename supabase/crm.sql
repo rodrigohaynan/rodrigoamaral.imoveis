@@ -139,3 +139,21 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function public.imovel_publico(uuid, text) from public;
 grant execute on function public.imovel_publico(uuid, text) to anon, authenticated, service_role;
+
+-- Catálogo público: a página inicial do site. Mesmas regras de imovel_publico:
+-- só empresa com config.site, só imóvel disponível, sem link de origem nem descrição.
+create or replace function public.catalogo_publico(p_empresa uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(c.dados order by c.criado_em desc), '[]'::jsonb) from (
+    select i.criado_em, jsonb_build_object(
+      'codigo', i.codigo, 'titulo', i.titulo, 'tipo', i.tipo,
+      'modalidade', coalesce(nullif(i.crm->>'intent', ''), case i.finalidade when 'venda' then 'Comprar' else 'Locação anual' end),
+      'bairro', i.bairro, 'cidade', i.cidade, 'uf', i.uf, 'valor', i.valor,
+      'quartos', i.quartos, 'banheiros', i.crm->'baths', 'area', i.area_m2, 'capa', i.foto_url) as dados
+    from public.imoveis i join public.empresas e on e.id = i.empresa_id
+    where i.empresa_id = p_empresa and coalesce(e.config->>'site', '') <> ''
+      and (i.ativo or (i.crm->>'intent' = 'Temporada' and i.crm->>'status' = 'Disponível'))
+    order by i.criado_em desc limit 300) c;
+$$;
+revoke execute on function public.catalogo_publico(uuid) from public;
+grant execute on function public.catalogo_publico(uuid) to anon, authenticated, service_role;

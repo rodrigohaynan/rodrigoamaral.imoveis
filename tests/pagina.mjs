@@ -1,11 +1,16 @@
 // Página pública do imóvel e o link que vai para o cliente
 import assert from "node:assert/strict";
 globalThis.localStorage = { getItem: () => null, setItem() {} };
-const { default: abrir } = await import("../netlify/edge-functions/imovel.js");
+const { default: abrir } = await import("../netlify/edge-functions/site.js");
 const c = await import("../dist/core.js");
 
 let banco, pedido;
-globalThis.fetch = async (url, init) => ((pedido = JSON.parse(init.body)), banco());
+let lista = null;
+globalThis.fetch = async (url, init) => {
+  if (url.endsWith("catalogo_publico")) return lista ? Response.json(lista) : new Response("", { status: 404 });
+  pedido = JSON.parse(init.body);
+  return banco();
+};
 const imovel = {
   codigo: "112", titulo: 'Casa <script>alert("x")</script>', tipo: "Casa", modalidade: "Comprar", bairro: "Santa Emília",
   outros: [{ codigo: "9", titulo: "<b>x", capa: "https://f/9.jpg", valor: 1800, modalidade: "Locação anual" }, { codigo: "8", capa: "javascript:1" }],
@@ -14,7 +19,7 @@ const imovel = {
   capa: "https://f/1.jpg", fotos: ["https://f/1.jpg", "https://f/2.jpg", "javascript:alert(1)"],
 };
 const ver = async (caminho) => {
-  const r = await abrir(new Request("https://site.app" + caminho));
+  const r = await abrir(new Request((caminho[0] === "/" ? "https://site.app" : "") + caminho), { next: () => new Response("CRM") });
   return [r.status, await r.text(), r.headers];
 };
 banco = () => Response.json(imovel);
@@ -38,6 +43,29 @@ console.error = () => {};
 banco = () => new Response("", { status: 500 });
 [status, html] = await ver("/imovel/112");
 assert(status === 503 && html.includes("Atualize a página"));
+
+// Catálogo
+assert.equal((await ver("/"))[1], "CRM"); // sem a função no banco, a página inicial continua sendo o CRM
+banco = () => Response.json(imovel);
+assert(!(await ver("/imovel/112"))[1].includes("Ver todos"));
+lista = [
+  { codigo: "112", titulo: "Casa <b>boa</b>", tipo: "Casa", modalidade: "Comprar", bairro: "Santa Emília", cidade: "Campo Grande", valor: 270000, quartos: 2, banheiros: 1, area: 74, capa: "https://f/1.jpg" },
+  { codigo: "113", titulo: "Casa", modalidade: "Locação anual", cidade: "Campo Grande", valor: 1800, capa: "javascript:1" },
+];
+[status, html, h] = await ver("/");
+assert.equal(status, 200);
+for (const t of ["Imóveis à venda e para alugar em Campo Grande</h1>", "2 imóveis disponíveis", 'href="/imovel/112"', "&lt;b&gt;boa", "santa emilia", "Peça as fotos", 'href="/painel" rel="nofollow">Área do corretor'])
+  assert(html.includes(t), t);
+assert(!/<b>boa|javascript:|imovon/.test(html));
+assert.equal(h.get("x-robots-tag"), "all");
+assert.equal((await ver("https://x.netlify.app/"))[2].get("x-robots-tag"), "noindex, nofollow"); // o Google só mostra o domínio próprio
+assert((await ver("/imovel/112"))[1].includes("Ver todos"));
+banco = () => Response.json(null);
+assert((await ver("/imovel/9"))[1].includes("Imóveis disponíveis agora"));
+const aviso = await abrir(new Request("https://site.app/?cliente=abc"), {});
+assert.equal(aviso.headers.get("location"), "https://site.app/painel?cliente=abc");
+lista = [];
+assert((await ver("/"))[1].includes("sendo atualizados"));
 
 const p = { title: "Casa", code: "A 1", price: 1, status: "Disponível", intent: "Comprar", url: "https://imovon.com.br/x" };
 assert(!/https?:/.test(c.listingText(p))); // sem site, nenhum link; o de origem nunca sai

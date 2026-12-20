@@ -723,7 +723,7 @@ async function alertsDevice() {
 async function alertsOn(key) {
   if ((await Notification.requestPermission()) !== "granted")
     throw new Error("As notificações estão bloqueadas. Libere nas configurações do site no navegador.");
-  await navigator.serviceWorker.register("sw.js");
+  await navigator.serviceWorker.register("/sw.js");
   const reg = await navigator.serviceWorker.ready;
   const bytes = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
   const device =
