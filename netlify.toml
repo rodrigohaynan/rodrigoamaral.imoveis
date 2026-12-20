@@ -13,12 +13,7 @@
   path = "/imovel/*"
   function = "site"
 
-# CRM, com login
-[[redirects]]
-  from = "/painel"
-  to = "/index.html"
-  status = 200
-
+# O CRM com login abre em /painel: scripts/config.mjs copia dist/index.html para dist/painel.html
 [[headers]]
   for = "/painel"
   [headers.values]

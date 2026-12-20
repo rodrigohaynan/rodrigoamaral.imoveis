@@ -1,6 +1,6 @@
 // Roda no build do Netlify: grava o endereço e a chave pública do Supabase em dist/config.js.
 // Sem as variáveis, o site continua em modo demonstração.
-import { writeFileSync } from "node:fs";
+import { copyFileSync, writeFileSync } from "node:fs";
 
 const url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
 const key = (process.env.SUPABASE_ANON_KEY || "").trim();
@@ -21,4 +21,6 @@ writeFileSync(
   new URL("../dist/config.js", import.meta.url),
   `export const SUPABASE_URL = ${JSON.stringify(url)};\nexport const SUPABASE_ANON_KEY = ${JSON.stringify(key)};\n`,
 );
+// O CRM abre em /painel; a página inicial é o catálogo (netlify/edge-functions/site.js)
+copyFileSync(new URL("../dist/index.html", import.meta.url), new URL("../dist/painel.html", import.meta.url));
 console.log(url ? "CRM em modo real: " + url : "CRM em modo demonstração");
