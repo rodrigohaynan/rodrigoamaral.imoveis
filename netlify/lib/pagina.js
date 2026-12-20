@@ -29,6 +29,8 @@ const TRACOS = {
   total: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/>',
   local: '<path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
   ok: '<path d="M20 6 9 17l-5-5"/>',
+  lupa: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  ajustes: '<path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2"/><path d="M4 12h4"/><path d="M12 12h8"/><circle cx="10" cy="12" r="2"/><path d="M4 18h10"/><path d="M18 18h2"/><circle cx="16" cy="18" r="2"/>',
   zap: '<path d="M20.5 11.8a8.4 8.4 0 0 1-12.4 7.4L3 21l1.6-5.1a8.4 8.4 0 1 1 15.9-4.1Z"/><path d="M8 8c0 4 3 7 7 7l1-2-3-1-1 1-2-2 1-1-1-3z"/>',
   visita: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
   enviar: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/>',
@@ -153,27 +155,51 @@ h2{font-size:22px;line-height:1.25;letter-spacing:-.035em;font-weight:700;margin
 .trilho p{line-height:1.35;margin:3px 0 6px;font-weight:560}.trilho span{color:var(--aco);font-size:14px}
 footer{color:var(--aco);font-size:14px;padding-block:24px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 24px}
 footer a{text-decoration:none;padding:8px 0;margin:-8px 0}footer a:hover{text-decoration:underline}
-.abre{background:var(--marinho);color:#fff;padding-block:26px 30px}
-.abre h1{max-width:19ch;margin:0 0 18px}
-.busca{display:none;gap:10px;grid-template-columns:1fr 1fr}.com-busca .busca{display:grid}
-.busca input,.busca select{width:100%;min-height:50px;border:0;border-radius:8px;padding:0 14px;font:inherit;color:var(--tinta);background:#fff}
-.busca input{grid-column:1/-1}.busca input::placeholder{color:#66758a;opacity:1}
-.busca :focus-visible{outline:3px solid var(--lima);outline-offset:2px}
-.modos{grid-column:1/-1;display:flex;gap:8px;border:0;padding:0;margin:0}
-.modos label{position:relative;flex:1;max-width:170px;cursor:pointer}.modos input{position:absolute;inset:0;width:100%;min-height:0;height:100%;opacity:0;cursor:pointer}
-.modos span{display:grid;place-items:center;min-height:46px;border:1px solid #4b5b70;border-radius:8px;font-weight:600}
-.modos input:checked+span{background:var(--lima);border-color:var(--lima);color:var(--tinta)}
+.abre{background:var(--marinho);color:#fff;padding-block:20px 4px}
+.abre h1{font-size:clamp(25px,7vw,44px);max-width:20ch;margin:0}
+.busca{display:none}.com-busca .busca{display:flex}
+.modos{gap:4px;border:1px solid #2a3d55;background:#0c1e33;border-radius:12px;padding:4px;margin:18px 0 0;max-width:520px}
+.modos label{position:relative;flex:1;cursor:pointer}.modos input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0}
+.modos span{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border-radius:9px;font-weight:620;color:#c9d3df}
+.modos small{font-size:13px;font-weight:600;color:#7f8fa4;font-variant-numeric:tabular-nums}
+.modos input:checked+span{background:var(--lima);color:var(--tinta)}.modos input:checked+span small{color:#3d5418}
 .modos input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
-.contagem{color:var(--aco);padding-block:20px 14px}
-.grade{display:grid;gap:26px 22px}
+/* Busca presa no topo enquanto a lista rola */
+.filtros{position:sticky;top:0;z-index:3;background:var(--marinho);border-bottom:1px solid #1b2e45;padding-block:12px}
+.filtros .faixa{display:flex;gap:8px;width:100%}
+.campo{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:#fff;border-radius:10px;padding-left:13px;color:#66758a}
+.campo input{flex:1;min-width:0;min-height:48px;border:0;background:none;font:inherit;color:var(--tinta);padding-right:12px;outline:0}
+.campo input::placeholder{color:#66758a;opacity:1}
+.campo:focus-within{outline:3px solid var(--lima);outline-offset:2px}
+.mais{position:relative;flex:none}
+.mais summary{list-style:none;display:flex;align-items:center;gap:7px;min-height:48px;padding:0 14px;border:1px solid #3a4d66;border-radius:10px;color:#fff;font-weight:620;cursor:pointer;user-select:none}
+.mais summary::-webkit-details-marker{display:none}
+.mais[open] summary,.mais summary:has(b:not([hidden])){border-color:var(--lima)}
+.mais summary b[hidden]{display:none}.mais summary b{display:grid;place-items:center;min-width:20px;height:20px;border-radius:99px;background:var(--lima);color:var(--tinta);font-size:12px}
+.mais summary:focus-visible{outline:3px solid var(--lima);outline-offset:2px}
+.painel{position:absolute;right:0;top:calc(100% + 8px);width:min(340px,calc(100vw - 40px));display:grid;gap:16px;padding:16px;background:var(--marinho);border:1px solid #3a4d66;border-radius:12px;box-shadow:0 14px 30px #0006;color:#c9d3df}
+.chips{border:0;padding:0;margin:0;display:flex;gap:6px;flex-wrap:wrap}
+.chips legend{font-size:14px;padding:0;margin-bottom:6px}
+.chips label{position:relative;cursor:pointer}.chips input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.chips span{display:grid;place-items:center;min-width:52px;min-height:40px;padding:0 12px;border:1px solid #3a4d66;border-radius:99px;font-weight:600;color:#fff}
+.chips input:checked+span{background:#fff;border-color:#fff;color:var(--tinta)}
+.chips input:focus-visible+span{outline:3px solid var(--lima);outline-offset:2px}
+.ordem{display:grid;gap:6px;font-size:14px}
+.ordem select{min-height:40px;border:0;border-radius:99px;padding:0 14px;font:inherit;font-size:15px;color:var(--tinta);background:#fff}
+.contagem{color:var(--aco);padding-block:18px 12px;font-size:15px}
+.grade{display:grid;gap:18px 22px}
 .grade a{display:flex;flex-direction:column;height:100%;text-decoration:none;border:1.5px solid var(--tinta);border-radius:3px;overflow:hidden;background:#fff}
-.grade img,.grade .semfoto{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--papel)}
+.foto{position:relative}
+.grade img,.grade .semfoto{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;background:var(--papel)}
 .semfoto{place-content:center;text-align:center;color:var(--aco)}.grade .semfoto{display:grid}
-.grade .info{padding:15px 16px 17px;flex:1}
-.grade .valor{font-size:26px}.grade h2{font-size:18px;line-height:1.3;letter-spacing:-.02em;font-weight:600;margin:5px 0 3px}
-.grade .lugar{color:var(--aco);font-size:15px}
+.selo{position:absolute;left:10px;top:10px;background:var(--marinho);color:#fff;font-size:13px;font-weight:620;padding:5px 10px;border-radius:6px;letter-spacing:0}
+.grade .info{padding:14px 16px 14px;flex:1}
+.grade .valor{font-size:27px}.grade h2{font-size:17px;line-height:1.3;letter-spacing:-.02em;font-weight:600;margin:6px 0 5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.grade .lugar{display:flex;gap:5px;align-items:flex-start;color:var(--aco);font-size:15px;line-height:1.35}
+.grade .lugar svg{width:16px;height:16px;margin-top:2px}
 .fatos{display:flex;border-top:1px solid var(--linha)}
-.fatos li{flex:1;padding:10px 6px;text-align:center;font-size:14px;color:var(--aco);white-space:nowrap}.fatos li+li{border-left:1px solid var(--linha)}.fatos b{color:var(--tinta);font-size:16px}
+.fatos li{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 4px;font-size:14px;color:var(--aco);white-space:nowrap}.fatos li+li{border-left:1px solid var(--linha)}
+.fatos svg{width:17px;height:17px;color:var(--mata)}.fatos b{color:var(--tinta);font-size:15px}
 .nada{padding:26px 0 8px;max-width:52ch}.nada[hidden]{display:none}
 .pedir{background:var(--papel);margin-top:48px;padding-block:34px 38px}.pedir .faixa{display:grid;gap:34px}
 .pedir h2{margin-bottom:6px}.pedir p{color:#3d4c61;margin-bottom:16px;max-width:46ch}.pedir .botao{max-width:360px}
@@ -184,8 +210,8 @@ dialog .fotos{height:100%}dialog .fotos div{flex:0 0 100%;scroll-snap-align:star
 dialog .fotos img{width:100%;height:100%;object-fit:contain}
 .fechar{position:absolute;z-index:1;top:calc(12px + env(safe-area-inset-top));right:14px;min-height:44px;padding:0 18px;border:0;border-radius:99px;background:#fff;color:var(--tinta);font:inherit;font-weight:650;cursor:pointer}
 @media(hover:hover){.grade a:hover h2{text-decoration:underline}.botao:hover,.enviar:hover{border-color:var(--tinta)}.trilho a:hover p{text-decoration:underline}}
-@media(min-width:600px){.grade{grid-template-columns:1fr 1fr}.pedir .faixa{grid-template-columns:1fr 1fr}.busca{grid-template-columns:2fr 1fr 1fr}.busca input[type=search]{grid-column:auto}.quadro:not(.duas){grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}.quadro .larga{grid-column:auto}.oferece{grid-template-columns:1fr 1fr}.mapa{height:340px}}
-@media(min-width:960px){.grade{grid-template-columns:repeat(3,1fr)}.abre{padding-block:40px 38px}.abre h1{font-size:44px;max-width:22ch;margin-bottom:24px}body{padding-bottom:0}.barra{display:none}
+@media(min-width:600px){.grade{grid-template-columns:1fr 1fr}.pedir .faixa{grid-template-columns:1fr 1fr}.quadro:not(.duas){grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}.quadro .larga{grid-column:auto}.oferece{grid-template-columns:1fr 1fr}.mapa{height:340px}}
+@media(min-width:960px){.grade{grid-template-columns:repeat(3,1fr)}.abre{padding-block:36px 8px}body{padding-bottom:0}.barra{display:none}
 .palco .faixa{display:grid;grid-template-columns:minmax(0,1fr) 214px;gap:10px;padding:0 20px 20px}
 .palco .faixa.sem{grid-template-columns:1fr}
 .fotos img{height:540px}.com-js .seta{display:grid}
@@ -228,20 +254,21 @@ const lugar = (o) => [o.bairro, o.cidade].filter(Boolean).join(", ");
 const modo = (o) => (o.modalidade === "Temporada" ? "temporada" : o.modalidade === "Locação anual" ? "alugar" : "comprar");
 const semAcento = (t) => String(t ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
+const FAIXA = { comprar: "À venda", alugar: "Aluguel", temporada: "Temporada" };
 function cartao(o, n) {
   const capa = https(o.capa),
     preco = dinheiro(o.valor);
   const fatos = [
-    [o.quartos, "quarto", "quartos"],
-    [o.banheiros, "banheiro", "banheiros"],
+    ["quartos", o.quartos, "quarto", "quartos"],
+    ["banheiros", o.banheiros, "banheiro", "banheiros"],
   ]
-    .filter(([x]) => Number(x) > 0)
-    .map(([x, um, muitos]) => `<li><b>${Number(x)}</b> ${Number(x) === 1 ? um : muitos}</li>`);
-  if (Number(o.area) > 0) fatos.push(`<li><b>${numero(o.area)}</b> m²</li>`);
+    .filter(([, x]) => Number(x) > 0)
+    .map(([i, x, um, muitos]) => `<li>${icone(i)}<span><b>${Number(x)}</b> ${Number(x) === 1 ? um : muitos}</span></li>`);
+  if (Number(o.area) > 0) fatos.push(`<li>${icone("area")}<span><b>${numero(o.area)}</b> m²</span></li>`);
   const busca = semAcento([o.titulo, o.tipo, o.bairro, o.cidade, "cod " + o.codigo].join(" "));
-  return `<li data-modo="${modo(o)}" data-quartos="${Number(o.quartos) || 0}" data-valor="${Number(o.valor) || 0}" data-busca="${esc(busca)}"><a href="/imovel/${esc(encodeURIComponent(o.codigo))}">${
-    capa ? `<img src="${esc(capa)}" alt="" width="400" height="300"${n > 2 ? ' loading="lazy"' : ""}>` : '<span class="semfoto">Peça as fotos ao Rodrigo</span>'
-  }<div class="info"><p class="valor">${preco ? `${esc(preco)}${sufixo(o.modalidade) ? `<small>${sufixo(o.modalidade)}</small>` : ""}` : "Sob consulta"}</p><h2>${esc(o.titulo)}</h2><p class="lugar">${esc(lugar(o))}</p></div>${fatos.length ? `<ul class="fatos">${fatos.join("")}</ul>` : ""}</a></li>`;
+  return `<li data-modo="${modo(o)}" data-quartos="${Number(o.quartos) || 0}" data-valor="${Number(o.valor) || 0}" data-busca="${esc(busca)}"><a href="/imovel/${esc(encodeURIComponent(o.codigo))}"><div class="foto">${
+    capa ? `<img src="${esc(capa)}" alt="" width="400" height="300"${n > 1 ? ' loading="lazy"' : ""}>` : '<span class="semfoto">Peça as fotos ao Rodrigo</span>'
+  }<span class="selo">${FAIXA[modo(o)]}${o.tipo ? ` · ${esc(o.tipo)}` : ""}</span></div><div class="info"><p class="valor">${preco ? `${esc(preco)}${sufixo(o.modalidade) ? `<small>${sufixo(o.modalidade)}</small>` : ""}` : "Sob consulta"}</p><h2>${esc(o.titulo)}</h2>${lugar(o) ? `<p class="lugar">${icone("local")}${esc(lugar(o))}</p>` : ""}</div>${fatos.length ? `<ul class="fatos">${fatos.join("")}</ul>` : ""}</a></li>`;
 }
 
 /** lista: null quando o banco não respondeu. */
@@ -261,8 +288,6 @@ export function paginaDoCatalogo(lista, origem) {
   const procuro = zap("Olá, Rodrigo! Não achei no site o imóvel que procuro. Estou procurando: ");
   const anunciar = zap("Olá, Rodrigo! Quero vender ou alugar o meu imóvel.");
   const insta = `https://ig.me/m/${CORRETOR.instagram}`;
-  const grupo = (id, rotulo, opcoes) =>
-    `<select id="${id}" aria-label="${rotulo}">${opcoes.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
   return moldura({
     titulo: `${titulo} | Rodrigo Amaral`,
     script: "catalogo",
@@ -281,14 +306,14 @@ export function paginaDoCatalogo(lista, origem) {
     ]),
     barra: `<a class="botao cheio" href="${esc(procuro)}" rel="noopener">${icone("zap")}WhatsApp</a><a class="botao" href="${insta}" rel="noopener">Instagram</a>`,
     corpo: `<div class="abre"><div class="faixa"><h1>${esc(titulo)}</h1>${
-      todos.length > 1
-        ? `<div class="busca" role="search">${
-            modos.length > 1
-              ? `<fieldset class="modos" aria-label="Comprar ou alugar">${[["", "Todos"], ...modos].map(([k, t]) => `<label><input type="radio" name="modo" value="${k}"${k ? "" : " checked"}><span>${t}</span></label>`).join("")}</fieldset>`
-              : ""
-          }<input type="search" id="texto" placeholder="Bairro, tipo ou código" aria-label="Buscar por bairro, tipo ou código" autocomplete="off">${grupo("quartos", "Quartos", [["0", "Quartos"], ["1", "1 ou mais"], ["2", "2 ou mais"], ["3", "3 ou mais"], ["4", "4 ou mais"]])}${grupo("ordem", "Ordenar", [["", "Mais recentes"], ["menor", "Menor preço"], ["maior", "Maior preço"]])}</div>`
+      todos.length > 1 && modos.length > 1
+        ? `<fieldset class="modos busca" aria-label="Comprar ou alugar">${[["", "Todos", todos.length], ...modos.map(([k, t]) => [k, t, todos.filter((o) => modo(o) === k).length])].map(([k, t, n]) => `<label><input type="radio" name="modo" value="${k}"${k ? "" : " checked"}><span>${t}<small>${n}</small></span></label>`).join("")}</fieldset>`
         : ""
-    }</div></div>
+    }</div></div>${
+      todos.length > 1
+        ? `<div class="filtros busca" role="search"><div class="faixa"><label class="campo">${icone("lupa")}<input type="search" id="texto" placeholder="Bairro ou código" aria-label="Buscar por bairro, tipo ou código" autocomplete="off"></label><details class="mais"><summary>${icone("ajustes")}<span>Filtros</span><b id="ativos" hidden></b></summary><div class="painel"><fieldset class="chips" aria-label="Quartos"><legend>Quartos</legend>${[["0", "Todos"], ["1", "1+"], ["2", "2+"], ["3", "3+"], ["4", "4+"]].map(([v, t]) => `<label><input type="radio" name="quartos" value="${v}"${v === "0" ? " checked" : ""}><span>${t}</span></label>`).join("")}</fieldset><label class="ordem">Ordenar<select id="ordem">${[["", "Mais recentes"], ["menor", "Menor preço"], ["maior", "Maior preço"]].map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label></div></details></div></div>`
+        : ""
+    }
 <div class="faixa">${
       todos.length
         ? `<p class="contagem" id="contagem" role="status">${todos.length === 1 ? "1 imóvel disponível" : `${todos.length} imóveis disponíveis`}</p><ul class="grade" id="grade">${todos.map(cartao).join("")}</ul><p class="nada" id="nada" hidden>Nenhum imóvel com esses filtros agora. Tire algum filtro ou conte ao Rodrigo o que você procura.</p>`
