@@ -153,3 +153,14 @@ console.log("Quem pediu para sair e voltou aparece como pendente, sem resposta a
 assert.equal(c.waLink("(67) 99313-1112", "Oi"), "https://wa.me/5567993131112?text=Oi");
 assert.equal(c.waLink("123"), "");
 assert.equal(c.waLink("+1 555-187-8777"), "https://wa.me/15551878777");
+{
+  // Dias bloqueados: ninguém marca e o robô de demonstração não oferece horário
+  const { blockedDay, findSlots, datePlus, nowDate, state: s } = await import("../dist/core.js");
+  const d1 = datePlus(nowDate(), 1), d3 = datePlus(nowDate(), 3);
+  s.calendarSettings.blocked = [{ from: d1, to: d3, note: "Viagem" }];
+  assert.equal(blockedDay(datePlus(nowDate(), 2))?.note, "Viagem");
+  assert.equal(blockedDay(datePlus(nowDate(), 4)), undefined);
+  assert(findSlots("").every((x) => x.date > d3));
+  s.calendarSettings.blocked = [];
+  console.log("Dias bloqueados ficam fora dos horários oferecidos");
+}

@@ -687,6 +687,9 @@ function slotFree(date, time, duration = state.calendarSettings.duration, ignore
     })
   );
 }
+// Dia sem visitas (serviço, viagem). Devolve o bloqueio ou undefined.
+const blockedDay = (date) =>
+  (state.calendarSettings.blocked || []).find((b) => b.from <= date && date <= (b.to || b.from));
 function findSlots(request = "") {
   const result = [],
     t = norm(request),
@@ -698,7 +701,7 @@ function findSlots(request = "") {
   for (let n = exact ?? 1; n <= (exact ?? 21) && result.length < 3; n++) {
     let date = datePlus(nowDate(), n),
       wd = new Date(date + "T12:00:00").getDay();
-    if ((day >= 0 && wd !== day) || (!state.calendarSettings.weekend && (wd === 0 || wd === 6)))
+    if ((day >= 0 && wd !== day) || (!state.calendarSettings.weekend && (wd === 0 || wd === 6)) || blockedDay(date))
       continue;
     for (let time of state.calendarSettings.hours) {
       if (
@@ -1142,6 +1145,7 @@ export {
   timeToMin,
   slotFree,
   findSlots,
+  blockedDay,
   selectMatches,
   listingText,
   propertyLink,

@@ -27,6 +27,7 @@ import {
   timeToMin,
   slotFree,
   findSlots,
+  blockedDay,
   selectMatches,
   listingText,
   propertyLink,
@@ -791,6 +792,7 @@ function calendarSettings() {
         return;
       }
       state.calendarSettings = {
+        ...c,
         zone: f.zone,
         duration: +f.duration,
         hours: [...new Set(times)].sort(),
@@ -1189,6 +1191,57 @@ function sourcePage() {
 }
 // Calendar
 const appointment = (id) => state.appointments.find((a) => a.id === id);
+const blockText = (b) =>
+  `${b.to && b.to !== b.from ? `${shortDate(b.from)} a ${shortDate(b.to)}` : longDate(b.from)}${b.note ? ` · ${b.note}` : ""}`;
+const blockKey = (b) => b.from + "_" + (b.to || b.from);
+function blockDays() {
+  const start = calDate < nowDate() ? nowDate() : calDate;
+  modal(
+    "Bloquear dias",
+    form(
+      field("De", "from", start, "date", `required min="${nowDate()}"`) +
+        field("Até", "to", start, "date", `required min="${nowDate()}"`) +
+        field("Motivo (só você vê)", "note", "", "text", 'maxlength="60" placeholder="Serviço, viagem, folga..." list="motivos"', true) +
+        '<datalist id="motivos"><option value="Serviço"><option value="Viagem"><option value="Folga"></datalist>' +
+        `<div class="full sub">Nesses dias o robô não oferece horários e ninguém marca visita.</div>`,
+      "Bloquear",
+    ),
+    (f) => {
+      if (f.to < f.from) return toast("A data final vem antes da inicial.");
+      if (f.from < nowDate()) return toast("Essa data já passou.");
+      const c = state.calendarSettings;
+      // Junta com bloqueios que se encostam e tira os que já passaram
+      let b = { from: f.from, to: f.to, note: f.note.trim() };
+      const keep = [];
+      for (const x of (c.blocked || []).filter((x) => (x.to || x.from) >= nowDate()))
+        if (x.from <= datePlus(b.to, 1) && datePlus(x.to || x.from, 1) >= b.from && (x.note || "") === b.note)
+          b = { ...b, from: x.from < b.from ? x.from : b.from, to: (x.to || x.from) > b.to ? x.to || x.from : b.to };
+        else keep.push(x);
+      c.blocked = [...keep, b].sort((x, y) => x.from.localeCompare(y.from));
+      const clash = state.appointments.filter(
+        (a) => a.status !== "Cancelada" && a.status !== "Realizada" && a.date >= f.from && a.date <= f.to,
+      );
+      save();
+      closeModal();
+      render();
+      toast(
+        clash.length
+          ? `Dias bloqueados. ${clash.length === 1 ? "Já há 1 visita marcada" : `Já há ${clash.length} visitas marcadas`} nesse período: remarque ou cancele.`
+          : "Dias bloqueados.",
+      );
+    },
+  );
+}
+function blocksPanel() {
+  const list = (state.calendarSettings.blocked || []).filter((b) => (b.to || b.from) >= nowDate());
+  if (!list.length) return "";
+  return `<section class="card panel blocks">${head("Dias bloqueados")}${list
+    .map(
+      (b) =>
+        `<div class="blockrow">${icon("calendar")}<span>${esc(blockText(b))}</span>${btnIcon("close", "unblock:" + blockKey(b), "Desbloquear " + blockText(b))}</div>`,
+    )
+    .join("")}</section>`;
+}
 function calendar() {
   const from = datePlus(calDate, -((new Date(calDate + "T12:00:00").getDay() + 6) % 7));
   let dates = Array.from({ length: 7 }, (_, i) => datePlus(from, i));
@@ -1204,6 +1257,7 @@ function calendar() {
       "Agenda",
       `${region()} · Agenda interna`,
       button("Horários", "calendarSettings", false, "settings") +
+        button("Bloquear dias", "blockDays", false, "close") +
         button("Agendar visita", "newAppointment", true, "calendarPlus"),
     ) +
     `<section class="card panel calendar"><div class="calendarhead"><div class="seg">${[
@@ -1217,7 +1271,8 @@ function calendar() {
       )
       .join("")}</div>
   ${week ? `<div class="actions">${btnIcon("prev", "week:-7", "Semana anterior")}${button("Hoje", "go:calendar")}${btnIcon("chevron", "week:7", "Próxima semana")}<input type="date" value="${calDate}" id="calDate" aria-label="Escolher data"></div>` : ""}</div>
-  ${week ? `<div class="days">${dates.map((d) => `<button data-action="day:${d}" class="${d === calDate ? "selected" : ""} ${nowDate() === d ? "today" : ""}"><span>${localDate(d, { weekday: "short" }).replace(".", "")}</span><strong>${d.slice(-2)}</strong><i ${state.appointments.some((a) => a.date === d && a.status !== "Cancelada") ? 'class="has"' : ""}></i></button>`).join("")}</div>` : ""}
+  ${week ? `<div class="days">${dates.map((d) => `<button data-action="day:${d}" class="${d === calDate ? "selected" : ""} ${nowDate() === d ? "today" : ""} ${blockedDay(d) ? "blocked" : ""}"${blockedDay(d) ? ` aria-label="${esc(longDate(d))}, bloqueado"` : ""}><span>${localDate(d, { weekday: "short" }).replace(".", "")}</span><strong>${d.slice(-2)}</strong><i ${state.appointments.some((a) => a.date === d && a.status !== "Cancelada") ? 'class="has"' : ""}></i></button>`).join("")}</div>` : ""}
+  ${week && blockedDay(calDate) ? `<div class="blockday">${icon("calendar")}<span><b>Dia bloqueado</b>${esc(blockText(blockedDay(calDate)))}</span>${button("Desbloquear", "unblock:" + blockKey(blockedDay(calDate)))}</div>` : ""}
   ${
     list.length
       ? [...new Set(list.map((a) => a.date))]
@@ -1229,13 +1284,15 @@ function calendar() {
                 .join("")}`,
           )
           .join("")
-      : empty(
+      : week && blockedDay(calDate)
+        ? ""
+        : empty(
           week ? "Sem visitas em " + shortDate(calDate) + "." : "Nenhuma visita agendada.",
           button("Agendar visita", "newAppointment", false, "plus"),
           "calendar",
         )
   }
-  </section>${hint("Abra uma visita para alterar o horário, confirmar ou criar uma cópia no Google Agenda. Mudanças posteriores ficam na agenda interna.", "calendar")}`
+  </section>${blocksPanel()}${hint("Abra uma visita para alterar o horário, confirmar ou criar uma cópia no Google Agenda. Mudanças posteriores ficam na agenda interna.", "calendar")}`
   );
 }
 function visit(id) {
@@ -1305,6 +1362,8 @@ function newAppointment(leadId, propertyId, id) {
     (f) => {
       if (f.date < nowDate() || (f.date === nowDate() && f.time <= stamp()))
         return toast("Essa data ou horário já passou.");
+      if (blockedDay(f.date) && f.date !== old?.date)
+        return toast(`Esse dia está bloqueado (${blockText(blockedDay(f.date))}). Desbloqueie na agenda para marcar.`);
       if (!slotFree(f.date, f.time, +f.duration, id))
         return toast("Esse horário coincide com outra visita. Escolha um intervalo livre.");
       if (f.status === "Confirmada" && !f.propertyId)
@@ -2305,6 +2364,15 @@ function doAction(action) {
       return draftFollowup(id);
     case "calendarSettings":
       return calendarSettings();
+    case "blockDays":
+      return blockDays();
+    case "unblock": {
+      const c = state.calendarSettings;
+      c.blocked = (c.blocked || []).filter((b) => blockKey(b) !== id);
+      save();
+      toast("Dias liberados para visitas.");
+      break;
+    }
     case "newAppointment":
       return newAppointment(id);
     case "newAt":

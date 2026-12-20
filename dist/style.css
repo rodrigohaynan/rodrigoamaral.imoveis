@@ -3413,3 +3413,47 @@ body:has(dialog[open]) {
 .gatelinks a {
   color: var(--muted);
 }
+.days .blocked {
+  background: repeating-linear-gradient(135deg, #fff 0 6px, #eef1f5 6px 12px);
+  color: #8794a6;
+}
+.days .blocked strong {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+.days .blocked.selected {
+  background: repeating-linear-gradient(135deg, #102c42 0 6px, #1d3a52 6px 12px);
+  color: #c6d1dd;
+}
+.blockday {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px dashed #9aa7b8;
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+.blockday span {
+  flex: 1;
+  color: var(--muted);
+}
+.blockday b {
+  display: block;
+  color: var(--ink);
+}
+.blocks .blockrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.blockrow span {
+  flex: 1;
+}
+.blockday svg,
+.blockrow > svg {
+  color: var(--muted);
+  flex: none;
+}
