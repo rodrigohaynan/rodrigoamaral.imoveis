@@ -197,7 +197,8 @@ footer a{text-decoration:none;padding:8px 0;margin:-8px 0}footer a:hover{text-de
 .grade .valor{font-size:27px}.grade h2{font-size:17px;line-height:1.3;letter-spacing:-.02em;font-weight:600;margin:6px 0 5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .grade .lugar{display:flex;gap:5px;align-items:flex-start;color:var(--aco);font-size:15px;line-height:1.35}
 .grade .lugar svg{width:16px;height:16px;margin-top:2px}
-.fatos{display:flex;border-top:1px solid var(--linha)}
+.fatos{display:flex;border-top:1px solid var(--linha)}.grade a{container-type:inline-size}
+@container (max-width:400px){.fatos li{flex-direction:column;gap:3px;padding:9px 4px}}
 .fatos li{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 4px;font-size:14px;color:var(--aco);white-space:nowrap}.fatos li+li{border-left:1px solid var(--linha)}
 .fatos svg{width:17px;height:17px;color:var(--mata)}.fatos b{color:var(--tinta);font-size:15px}
 .nada{padding:26px 0 8px;max-width:52ch}.nada[hidden]{display:none}
@@ -210,8 +211,8 @@ dialog .fotos{height:100%}dialog .fotos div{flex:0 0 100%;scroll-snap-align:star
 dialog .fotos img{width:100%;height:100%;object-fit:contain}
 .fechar{position:absolute;z-index:1;top:calc(12px + env(safe-area-inset-top));right:14px;min-height:44px;padding:0 18px;border:0;border-radius:99px;background:#fff;color:var(--tinta);font:inherit;font-weight:650;cursor:pointer}
 @media(hover:hover){.grade a:hover h2{text-decoration:underline}.botao:hover,.enviar:hover{border-color:var(--tinta)}.trilho a:hover p{text-decoration:underline}}
-@media(min-width:600px){.grade{grid-template-columns:1fr 1fr}.pedir .faixa{grid-template-columns:1fr 1fr}.quadro:not(.duas){grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}.quadro .larga{grid-column:auto}.oferece{grid-template-columns:1fr 1fr}.mapa{height:340px}}
-@media(min-width:960px){.grade{grid-template-columns:repeat(3,1fr)}.abre{padding-block:36px 8px}body{padding-bottom:0}.barra{display:none}
+@media(min-width:600px){.grade{grid-template-columns:repeat(2,minmax(0,1fr))}.pedir .faixa{grid-template-columns:1fr 1fr}.quadro:not(.duas){grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}.quadro .larga{grid-column:auto}.oferece{grid-template-columns:1fr 1fr}.mapa{height:340px}}
+@media(min-width:960px){.grade{grid-template-columns:repeat(3,minmax(0,1fr))}.abre{padding-block:36px 8px}body{padding-bottom:0}.barra{display:none}
 .palco .faixa{display:grid;grid-template-columns:minmax(0,1fr) 214px;gap:10px;padding:0 20px 20px}
 .palco .faixa.sem{grid-template-columns:1fr}
 .fotos img{height:540px}.com-js .seta{display:grid}
