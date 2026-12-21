@@ -43,6 +43,7 @@ import {
 import { icon } from "./icons.js";
 import cloud from "./cloud.js";
 import { extrairTexto } from "./extrair.js";
+import * as anuncio from "./anuncio.js";
 // false = demonstração no navegador; true = dados reais, com login
 let real = false;
 let page = "dashboard",
@@ -1173,8 +1174,203 @@ function propertyInfo(id) {
         ["Conferência", p.checkedAt && displayDate(p.checkedAt)],
         ["Preço anterior", p.priceHistory?.length ? money(p.priceHistory.at(-1).old) : null],
       ],
-    )}${p.demo ? hint("Imóvel e foto de demonstração.") : p.sourceId && !isCurrent(p) ? hint("Confira o anúncio antes de recomendar este imóvel.", "warning") : ""}${safeURL(p.url) ? `<p class="sub"><a href="${esc(safeURL(p.url))}" target="_blank" rel="noopener noreferrer">Anúncio de origem ↗</a> · só para você</p>` : ""}<div class="formactions">${propertyLink(p) ? sourceLink(propertyLink(p), "Ver página ↗") + button("Copiar link do imóvel", "copyPage:" + id, false, "link") : ""}${botLink ? button("Copiar link do WhatsApp", "copyLink:" + id, false, "link") : ""}${button("Editar", "editProperty:" + id, false, "edit")}${button("Agendar visita", "newAt:" + id, true, "calendarPlus")}</div>`,
+    )}${p.demo ? hint("Imóvel e foto de demonstração.") : p.sourceId && !isCurrent(p) ? hint("Confira o anúncio antes de recomendar este imóvel.", "warning") : ""}${safeURL(p.url) ? `<p class="sub"><a href="${esc(safeURL(p.url))}" target="_blank" rel="noopener noreferrer">Anúncio de origem ↗</a> · só para você</p>` : ""}<div class="formactions">${adPhotos(p).length ? button("Criar anúncio", "adMaker:" + id, true, "spark") : ""}${propertyLink(p) ? sourceLink(propertyLink(p), "Ver página ↗") + button("Copiar link do imóvel", "copyPage:" + id, false, "link") : ""}${botLink ? button("Copiar link do WhatsApp", "copyLink:" + id, false, "link") : ""}${button("Editar", "editProperty:" + id, false, "edit")}${button("Agendar visita", "newAt:" + id, true, "calendarPlus")}</div>`,
   );
+}
+// ---------------------------------------------------------------- anúncio (feed, story, status)
+const adPhotos = (p) =>
+  p.photos?.length
+    ? p.photos.map((x) => safeURL(x)).filter(Boolean)
+    : p.demo && /^p[1-6]$/.test(p.id)
+      ? [`/assets/${p.id}.webp`]
+      : [];
+const seg = (name, list, val) =>
+  `<div class="seg" role="radiogroup">${list.map(([v, t, off]) => `<label><input type="radio" name="${name}" value="${v}" ${v === val ? "checked" : ""} ${off ? "disabled" : ""}><span>${t}</span></label>`).join("")}</div>`;
+function adMaker(id) {
+  const p = prop(id);
+  if (!p) return;
+  const fotos = adPhotos(p);
+  if (!fotos.length) return toast("Adicione fotos ao imóvel para criar o anúncio.");
+  const o = {
+    formato: "feed",
+    modelo: "foto",
+    principal: 0,
+    chamada: anuncio.chamadaPadrao(p),
+    titulo: p.title,
+    destaque: "",
+    mostrarPreco: true,
+    extras: 0,
+  };
+  let slides = [],
+    vez = 0,
+    legendaPropria = false,
+    espera;
+  modal(
+    "Criar anúncio",
+    `<div class="admaker"><div class="adpreview"><canvas id="adMain" width="1080" height="1350" role="img" aria-label="Prévia do anúncio"></canvas><div class="adstrip" id="adStrip"></div><p class="sub" id="adNote"></p></div>
+    <form class="adform">
+      <div class="field full"><span class="label">Onde vai postar</span>${seg("formato", [["feed", "Feed (4:5)"], ["story", "Story e Status (9:16)"]], o.formato)}</div>
+      <div class="field full"><span class="label">Modelo</span>${seg("modelo", [["foto", "Foto inteira"], ["moldura", "Moldura"], ["mosaico", "Mosaico", fotos.length < 3]], o.modelo)}</div>
+      ${fotos.length > 1 ? `<div class="field full"><span class="label">Foto principal</span><div class="adthumbs">${fotos.map((src, i) => `<label><input type="radio" name="principal" value="${i}" ${i ? "" : "checked"}><img src="${esc(src)}" alt="Foto ${i + 1}" loading="lazy"></label>`).join("")}</div></div>` : ""}
+      ${field("Chamada", "chamada", o.chamada, "text", 'maxlength="34"', true)}
+      ${field("Título", "titulo", o.titulo, "text", 'maxlength="90"', true)}
+      ${field("Destaque (opcional)", "destaque", "", "text", 'maxlength="34" placeholder="Aceita financiamento" list="destaques"', true)}
+      <datalist id="destaques"><option value="Aceita financiamento"><option value="Pronto para morar"><option value="Oportunidade"><option value="Baixou o preço"><option value="Aceita permuta"><option value="Lançamento"></datalist>
+      <label class="check full"><input type="checkbox" name="mostrarPreco" checked>Mostrar o preço</label>
+      ${fotos.length > 1 ? `<div class="field full"><label for="f-extras">Mais fotos depois da arte</label><select id="f-extras" name="extras">${[[0, "Só a arte principal"], [3, "+ 3 fotos e convite"], [6, "+ 6 fotos e convite"], [9, "+ até 9 fotos e convite"]].filter(([n]) => n <= Math.max(3, fotos.length - 1)).map(([n, t]) => `<option value="${n}">${t}</option>`).join("")}</select></div>` : ""}
+      <div class="field full"><label for="adCaption">Legenda</label><textarea id="adCaption" rows="9" maxlength="2200"></textarea></div>
+      <div class="formactions adactions"><button type="button" class="btn primary" id="adShare">${icon("send")}Compartilhar</button><button type="button" class="btn" id="adDown">${icon("download")}Baixar</button><button type="button" class="btn" id="adCopy">${icon("link")}Copiar legenda</button></div>
+      <p class="sub">No celular, “Compartilhar” abre a lista de apps: escolha Instagram (Feed ou Stories) ou WhatsApp (Meu status). A legenda vai copiada para você colar.</p>
+    </form></div>`,
+    null,
+    "admodal",
+  );
+  const box = $("#modal .adform"),
+    main = $("#adMain"),
+    strip = $("#adStrip"),
+    cap = $("#adCaption");
+  const ler = () => {
+    const f = new FormData(box);
+    Object.assign(o, {
+      formato: f.get("formato"),
+      modelo: f.get("modelo"),
+      principal: +(f.get("principal") || 0),
+      chamada: f.get("chamada").trim() || anuncio.chamadaPadrao(p),
+      titulo: f.get("titulo").trim(),
+      destaque: f.get("destaque").trim(),
+      mostrarPreco: f.get("mostrarPreco") === "on",
+      extras: +(f.get("extras") || 0),
+    });
+  };
+  const desenhar = async () => {
+    const minha = ++vez;
+    ler();
+    if (!legendaPropria) cap.value = anuncio.legenda(p, o);
+    const ordem = [...fotos.slice(o.principal), ...fotos.slice(0, o.principal)];
+    const opts = { ...o, fotos: ordem };
+    await anuncio.prepararFontes();
+    const base = document.createElement("canvas");
+    try {
+      await anuncio.capa(base, p, opts);
+    } catch (e) {
+      if (minha === vez) $("#adNote").textContent = e.message;
+      return;
+    }
+    const extras = [];
+    for (const src of ordem.slice(1, 1 + o.extras)) {
+      const c = document.createElement("canvas");
+      if (await anuncio.fotoExtra(c, p, opts, src, extras.length + 2, 0)) extras.push(c);
+    }
+    let fim = null;
+    if (extras.length) {
+      fim = document.createElement("canvas");
+      await anuncio.convite(fim, p, opts);
+    }
+    if (minha !== vez || !main.isConnected) return;
+    const total = 1 + extras.length + (fim ? 1 : 0);
+    // numera as fotos agora que o total é conhecido
+    for (const [i, c] of extras.entries()) await anuncio.fotoExtra(c, p, opts, ordem[1 + i], i + 2, total);
+    if (minha !== vez) return;
+    main.width = base.width;
+    main.height = base.height;
+    main.getContext("2d").drawImage(base, 0, 0);
+    slides = [base, ...extras, ...(fim ? [fim] : [])];
+    strip.replaceChildren(
+      ...(slides.length > 1
+        ? slides.map((c, i) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = i ? "" : "on";
+            b.setAttribute("aria-label", `Ver imagem ${i + 1} de ${slides.length}`);
+            const t = document.createElement("canvas");
+            t.width = c.width / 6;
+            t.height = c.height / 6;
+            t.getContext("2d").drawImage(c, 0, 0, t.width, t.height);
+            b.append(t);
+            b.onclick = () => {
+              main.getContext("2d").drawImage(c, 0, 0);
+              strip.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+            };
+            return b;
+          })
+        : []),
+    );
+    const faltou = o.extras && extras.length < Math.min(o.extras, ordem.length - 1);
+    $("#adNote").textContent =
+      (slides.length > 1 ? `${slides.length} imagens${o.formato === "feed" ? " para o carrossel" : " em sequência"}. ` : "") +
+      (faltou ? "Algumas fotos não puderam ser usadas." : "");
+  };
+  const arquivos = () =>
+    Promise.all(
+      slides.map(
+        (c, i) =>
+          new Promise((ok, erro) =>
+            c.toBlob(
+              (b) =>
+                b
+                  ? ok(new File([b], `imovel-${p.code || "anuncio"}-${o.formato}-${i + 1}.jpg`, { type: "image/jpeg" }))
+                  : erro(new Error("Não foi possível gerar a imagem.")),
+              "image/jpeg",
+              0.92,
+            ),
+          ),
+      ),
+    );
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(cap.value);
+      return true;
+    } catch {
+      cap.select();
+      return false;
+    }
+  };
+  const aviso = (t) => ($("#adNote").textContent = t);
+  box.addEventListener("submit", (e) => e.preventDefault());
+  box.addEventListener("input", (e) => {
+    if (e.target === cap) {
+      legendaPropria = true;
+      return;
+    }
+    clearTimeout(espera);
+    espera = setTimeout(desenhar, e.target.type === "text" ? 250 : 0);
+  });
+  $("#adCopy").onclick = async () => aviso((await copiar()) ? "Legenda copiada." : "Selecione a legenda e copie.");
+  $("#adDown").onclick = async () => {
+    try {
+      for (const f of await arquivos()) {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(f);
+        a.download = f.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        await new Promise((ok) => setTimeout(ok, 350));
+      }
+      aviso(slides.length > 1 ? `${slides.length} imagens baixadas.` : "Imagem baixada.");
+    } catch (e) {
+      aviso(e.message);
+    }
+  };
+  $("#adShare").onclick = async () => {
+    const copiou = await copiar();
+    let files;
+    try {
+      files = await arquivos();
+    } catch (e) {
+      return aviso(e.message);
+    }
+    if (!navigator.canShare?.({ files })) {
+      $("#adDown").click();
+      return aviso("Este aparelho não compartilha imagens direto. Baixei as imagens para você postar.");
+    }
+    try {
+      await navigator.share({ files });
+      aviso(copiou ? "Pronto. A legenda está copiada: é só colar." : "Pronto.");
+    } catch (e) {
+      if (e.name !== "AbortError") aviso("Não deu para compartilhar. Use “Baixar”.");
+    }
+  };
+  desenhar();
 }
 function sourcePage() {
   return (
@@ -2296,6 +2492,8 @@ function doAction(action) {
       return importProperty();
     case "editProperty":
       return editProperty(id);
+    case "adMaker":
+      return adMaker(id);
     case "newIncoming":
       return newIncoming(id);
     case "sample":
