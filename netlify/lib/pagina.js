@@ -98,7 +98,7 @@ a:focus-visible,button:focus-visible,.fotos:focus-visible{outline:3px solid #4f9
 .faixa{max-width:1180px;margin:auto;padding-inline:20px}
 .topo{background:var(--marinho);color:#fff}
 .topo .faixa{display:flex;align-items:center;gap:12px;padding-block:10px}
-.topo img{width:44px;height:44px;border-radius:50%}
+.topo img{width:52px;height:40px;object-fit:contain}.topo b span{color:var(--lima)}
 .topo a{text-decoration:none}.marca{display:flex;align-items:center;gap:12px}.todos{margin-left:auto;font-size:15px;font-weight:600;padding:11px 0;text-align:right;line-height:1.25}
 .topo b{display:block;font-size:17px;line-height:1.2}.topo small{color:#b9c4d2;font-size:13px}
 .palco{background:var(--marinho)}.palco .faixa{padding-inline:0}.moldura{position:relative;min-width:0}
@@ -235,7 +235,7 @@ const metas = (lista) =>
 
 // catalogo: true quando a página inicial já é o catálogo (senão a marca não leva a lugar nenhum)
 function moldura({ titulo, meta = "", corpo, barra, script = "imovel", catalogo = false, inicio = false }) {
-  const marca = `<img src="/logo-rodrigo-amaral.webp" alt="" width="44" height="44"><div><b>${CORRETOR.nome}</b><small>Corretor de imóveis, ${CORRETOR.creci}</small></div>`;
+  const marca = `<img src="/assets/simbolo.webp" alt="" width="52" height="40"><div><b>Rodrigo <span>Amaral</span></b><small>Corretor de imóveis, ${CORRETOR.creci}</small></div>`;
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
