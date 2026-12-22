@@ -951,6 +951,7 @@ function go(p) {
   render();
   window.scrollTo(0, 0);
   if (real && p === "lia") loadBot();
+  if (real && p === "integrations") loadAds();
 }
 function openThread(id, asClient = false) {
   closeModal();
@@ -1219,7 +1220,7 @@ function adMaker(id) {
       <label class="check full"><input type="checkbox" name="mostrarPreco" checked>Mostrar o preço</label>
       ${fotos.length > 1 ? `<div class="field full"><label for="f-extras">Mais fotos depois da arte</label><select id="f-extras" name="extras">${[[0, "Só a arte principal"], [3, "+ 3 fotos e convite"], [6, "+ 6 fotos e convite"], [9, "+ até 9 fotos e convite"]].filter(([n]) => n <= Math.max(3, fotos.length - 1)).map(([n, t]) => `<option value="${n}">${t}</option>`).join("")}</select></div>` : ""}
       <div class="field full"><label for="adCaption">Legenda</label><textarea id="adCaption" rows="9" maxlength="2200"></textarea></div>
-      <div class="formactions adactions"><button type="button" class="btn primary" id="adShare">${icon("send")}Compartilhar</button><button type="button" class="btn" id="adDown">${icon("download")}Baixar</button><button type="button" class="btn" id="adCopy">${icon("link")}Copiar legenda</button></div>
+      <div class="formactions adactions"><button type="button" class="btn primary" id="adShare">${icon("send")}Compartilhar</button><button type="button" class="btn" id="adDown">${icon("download")}Baixar</button><button type="button" class="btn" id="adCopy">${icon("link")}Copiar legenda</button>${real ? `<button type="button" class="btn" id="adPaid">${icon("send")}Anunciar pago</button>` : ""}</div>
       <p class="sub">No celular, “Compartilhar” abre a lista de apps: escolha Instagram (Feed ou Stories) ou WhatsApp (Meu status). A legenda vai copiada para você colar.</p>
     </form></div>`,
     null,
@@ -1370,6 +1371,12 @@ function adMaker(id) {
       if (e.name !== "AbortError") aviso("Não deu para compartilhar. Use “Baixar”.");
     }
   };
+  if (real)
+    $("#adPaid").onclick = () => {
+      if (!slides.length) return aviso("Espere a arte ficar pronta.");
+      const art = { formato: o.formato, legenda: cap.value, titulo: o.titulo || p.title };
+      slides[0].toBlob((blob) => (blob ? paidAd(p, { ...art, blob }) : aviso("Não foi possível gerar a imagem.")), "image/jpeg", 0.92);
+    };
   desenhar();
 }
 function sourcePage() {
@@ -1869,6 +1876,7 @@ function integrations() {
       title("Integrações", "O que está ligado ao seu CRM.") +
       `<div class="two"><article class="card panel provider"><div class="section-head">${chanIcon("whatsapp")}${pill(connected ? "Conectado" : "Pendente", connected ? "green" : "amber")}</div><h2>WhatsApp</h2><p>${connected ? `Robô no número ${esc(connected.numero_exibicao || connected.nome || "cadastrado")}. As conversas chegam aqui sozinhas.` : "Conecte o número em Ajustes, no Cotidiana Atende. Até lá, as respostas abrem no seu WhatsApp com o texto pronto."}</p><div class="actions">${sourceLink(ATENDE, "Abrir Cotidiana Atende ↗")}</div></article>
   ${instaCard()}
+  ${adsCard()}
   <article class="card panel provider"><div class="section-head">${icon("calendar")}${pill("Cópia manual")}</div><h2>Google Agenda</h2><p>Em cada visita, use “Copiar para Google Agenda”. Mudanças feitas lá não voltam para o CRM.</p></article>
   <article class="card panel provider"><div class="section-head">${chanIcon("facebook")}${pill("Registro manual")}</div><h2>Facebook e e-mail</h2><p>Use “Registrar contato” e cole a mensagem do cliente. O CRM preenche a ficha com cidade, valor, quartos e tipo.</p><div class="actions">${button("Registrar contato", "newIncoming", false, "messages")}</div></article></div>`
     );
@@ -1888,6 +1896,177 @@ function integrations() {
 }
 const ROLES = "https://developers.facebook.com/apps/1748894209909637/roles/roles/";
 const USE_CASES = "https://developers.facebook.com/apps/1748894209909637/use_cases/";
+// ---------------------------------------------------------------- tráfego pago
+const ADS = { info: null, error: "", token: "", busy: false, loading: false };
+const ADS_MANAGER = "https://adsmanager.facebook.com/adsmanager/manage/campaigns";
+const SYSTEM_USERS = "https://business.facebook.com/settings/system-users";
+async function loadAds() {
+  if (ADS.loading) return;
+  ADS.loading = true;
+  ADS.error = "";
+  try {
+    ADS.info = await cloud.ads("situacao");
+  } catch (e) {
+    ADS.error = e.message;
+  }
+  ADS.loading = false;
+  if (page === "integrations") refresh();
+}
+const adCost = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const adGoal = { direct: "Direct", whatsapp: "WhatsApp", site: "Página do imóvel" };
+function adRow(a) {
+  const p = prop(a.imovel_id),
+    r = a.resumo || {},
+    res = a.gasto
+      ? `${adCost(a.gasto)} gastos · ${a.alcance.toLocaleString("pt-BR")} pessoas · ${r.destino === "site" ? `${a.cliques} cliques` : `${a.conversas} conversas`}`
+      : `${adCost(r.diaria || 0)} por dia · ${r.dias} ${r.dias === 1 ? "dia" : "dias"} · ${adGoal[r.destino] || ""}`;
+  return `<div class="adrow"><div><b>${esc(p ? `${p.code ? p.code + " · " : ""}${p.title}` : "Imóvel removido")}</b><span class="sub">${esc(res)}</span></div>${a.situacao ? pill(a.situacao, { "No ar": "green", "Em análise": "amber", Pausado: "" }[a.situacao] ?? "red") : ""}${sourceLink(a.link, "Abrir ↗")}</div>`;
+}
+function adsCard() {
+  const c = ADS.info?.conta,
+    sent = ADS.info?.anuncios || [];
+  const top = (label, cls) =>
+    `<article class="card panel provider"><div class="section-head">${icon("send")}${pill(label, cls)}</div><h2>Anúncios pagos</h2>`;
+  if (!ADS.info)
+    return `${top(ADS.error ? "Sem resposta" : "Carregando", ADS.error ? "red" : "")}<p>${esc(ADS.error || "Consultando a conta de anúncios...")}</p>${ADS.error ? `<div class="actions">${button("Tentar de novo", "adsReload")}</div>` : ""}</article>`;
+  if (c)
+    return `${top(ADS.info.erro ? "Sem acesso" : "Conectado", ADS.info.erro ? "red" : "green")}<p>Conta ${esc(c.conta)}, Página ${esc(c.pagina)} e @${esc(c.instagram)}. Os anúncios chegam pausados: você confere e ativa no Gerenciador.</p>${ADS.info.erro ? `<p class="sub">${esc(ADS.info.erro.mensagem)}</p>` : ""}${sent.length ? `<div class="adlist">${sent.map(adRow).join("")}</div>` : `<p class="sub">Para enviar o primeiro: Imóveis → abra o imóvel → Criar anúncio → Anunciar pago.</p>`}<div class="actions">${sourceLink(ADS_MANAGER + "?act=" + c.conta_id, "Gerenciador ↗")}${button("Atualizar", "adsReload")}${button("Desconectar", "adsOff")}</div></article>`;
+  return `${top("Pendente", "amber")}<p>Envie os anúncios dos imóveis direto para o Gerenciador de Anúncios da Meta.</p><ol class="steps"><li>${sourceLink(USE_CASES, "Casos de uso do app ↗")}: adicione “Criar e gerenciar anúncios com a API de Marketing”</li><li>${sourceLink(SYSTEM_USERS, "Usuários do sistema ↗")}: escolha o usuário e, em <b>Atribuir ativos</b>, dê acesso total à conta de anúncios, à Página, ao Instagram e ao app</li><li>Toque em <b>Gerar token</b>, escolha o app, validade <b>Nunca</b> e marque: ads_management, ads_read, business_management, pages_show_list, pages_read_engagement, pages_manage_ads e instagram_basic</li><li>Cole o token aqui</li></ol>
+  <form id="adsForm"><div class="field"><label for="adsToken">Token de anúncios</label><input id="adsToken" type="password" autocomplete="off" required value="${esc(ADS.token)}"></div><p class="sub" role="alert">${esc(ADS.error)}</p><div class="formactions"><button class="btn primary" type="submit" ${ADS.busy ? "disabled" : ""}>${ADS.busy ? "Conectando..." : "Conectar"}</button></div></form></article>`;
+}
+async function connectAds(e, pick = {}) {
+  e?.preventDefault();
+  const token = ADS.token.trim();
+  if (!token || ADS.busy) return;
+  ADS.busy = true;
+  ADS.error = "";
+  refresh();
+  try {
+    const r = await cloud.ads("conectar", { token, ...pick });
+    if (r.escolher) {
+      const { contas, paginas, pagina_id } = r.escolher;
+      const sel = (label, name, list, val) =>
+        `<div class="field full"><label for="f-${name}">${label}</label><select id="f-${name}" name="${name}">${list.map((x) => `<option value="${esc(x.id)}" ${x.id === val ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select></div>`;
+      modal("Qual conta usar?", form(sel("Conta de anúncios", "conta_id", contas) + sel("Página e Instagram", "pagina_id", paginas, pagina_id), "Conectar"), async (f) => {
+        ADS.busy = false;
+        closeModal();
+        await connectAds(null, f);
+      });
+    } else {
+      ADS.token = "";
+      toast("Conta de anúncios conectada.");
+      await loadAds();
+    }
+  } catch (error) {
+    ADS.error = error.message;
+  }
+  ADS.busy = false;
+  refresh();
+}
+const REACH = [["0", "Só a cidade"], ["20", "Cidade + 20 km"], ["40", "Cidade + 40 km"], ["80", "Cidade + 80 km"]];
+/** Formulário do anúncio pago. art = { blob, formato, legenda, titulo } da tela Criar anúncio. */
+async function paidAd(p, art) {
+  modal("Anunciar no Instagram", '<p class="sub">Consultando sua conta de anúncios...</p>');
+  if (!ADS.info?.conta) await loadAds();
+  if (!$modal.open || $("#modalTitle")?.textContent !== "Anunciar no Instagram") return;
+  const back = `<button type="button" class="btn" data-action="adMaker:${esc(p.id)}">Voltar</button>`;
+  if (!ADS.info?.conta)
+    return modal(
+      "Anunciar no Instagram",
+      `<p>${esc(ADS.error || "Falta conectar a sua conta de anúncios da Meta. É uma vez só.")}</p><div class="formactions">${back}${button("Abrir Integrações", "go:integrations", true)}</div>`,
+    );
+  const url = URL.createObjectURL(art.blob),
+    before = (ADS.info.anuncios || []).filter((a) => a.imovel_id === p.id && !["Apagado", "Arquivado"].includes(a.situacao)).length,
+    page_ = propertyLink(p);
+  const number = (label, name, val, min, max) => field(label, name, val, "number", `required min="${min}" max="${max}" step="1" inputmode="numeric"`);
+  modal(
+    "Anunciar no Instagram",
+    `<form class="paidform">${before ? hint(`Este imóvel já tem ${before === 1 ? "1 anúncio enviado" : before + " anúncios enviados"}. Este será mais um.`) : ""}
+    <div class="field full"><span class="label">O que anunciar</span>${seg("arte", [["nova", "A arte que criei"], ["post", "Publicação do Instagram"]], "nova")}</div>
+    <div class="paidart"><img src="${url}" alt="Arte do anúncio"><p class="sub">${art.formato === "story" ? "Aparece nos Stories e Reels." : "Aparece no Feed e no Explorar."} Vai só a imagem principal, sem as fotos extras.</p></div>
+    <div class="igposts" hidden></div>
+    <div class="field full"><span class="label">Ao tocar, a pessoa vai para</span>${seg("destino", [["direct", "Direct"], ["whatsapp", "WhatsApp"], ["site", "Página do imóvel", !page_]], "direct")}<small class="sub" id="goalNote"></small></div>
+    <div class="form-grid">${number("Valor por dia (R$)", "diaria", 20, 6, 1000)}${number("Quantos dias", "dias", 7, 1, 60)}
+    <div class="field"><label for="f-raio">Região</label><select id="f-raio" name="raio">${REACH.map(([v, t]) => `<option value="${v}">${t.replace("Cidade", p.city || "Cidade").replace("a cidade", p.city || "a cidade")}</option>`).join("")}</select></div>${number("Idade a partir de", "idade_min", 25, 18, 65)}</div>
+    <div class="field full"><label for="f-legenda">Texto do anúncio</label><textarea id="f-legenda" name="legenda" rows="6" maxlength="2200">${esc(art.legenda)}</textarea></div>
+    <p class="paidtotal"></p>
+    <div class="formactions">${back}<button type="submit" class="btn primary">Enviar para o Gerenciador</button></div></form>`,
+    async (f) => {
+      const submit = $('#modal [type="submit"]'),
+        post = f.arte === "post";
+      if (post && !f.publicacao_id) return toast("Escolha uma publicação.");
+      submit.textContent = "Enviando...";
+      try {
+        const r = await cloud.ads("criar", {
+          imovel_id: p.id,
+          destino: f.destino,
+          diaria: +f.diaria,
+          dias: +f.dias,
+          raio: +f.raio,
+          idade_min: +f.idade_min,
+          legenda: f.legenda,
+          titulo: art.titulo,
+          formato: art.formato,
+          ...(post ? { publicacao_id: f.publicacao_id } : { imagem: await toBase64(art.blob) }),
+        });
+        loadAds();
+        modal(
+          "Anúncio no Gerenciador",
+          `<p>O anúncio foi criado <b>pausado</b> e ainda não gasta nada. No Gerenciador, confira a prévia e ligue os três níveis: campanha, conjunto e anúncio.</p><p class="sub">Limite: ${adCost(+f.diaria)} por dia, até ${shortDate(datePlus(nowDate(), +f.dias))}. Se ligar depois de hoje, ele roda menos dias; a data final muda lá no conjunto.</p><div class="formactions">${button("Fechar", "closeModal")}${sourceLink(r.link, "Abrir no Gerenciador ↗").replace('class="btn', 'class="btn primary')}</div>`,
+        );
+      } finally {
+        if (submit.isConnected) submit.textContent = "Enviar para o Gerenciador";
+      }
+    },
+    "paidmodal",
+  );
+  const box = $("#modal .paidform"),
+    posts = box.querySelector(".igposts");
+  const update = () => {
+    const f = Object.fromEntries(new FormData(box)),
+      post = f.arte === "post",
+      total = (+f.diaria || 0) * (+f.dias || 0);
+    box.querySelector(".paidart").hidden = post;
+    posts.hidden = !post;
+    box.querySelector("#f-legenda").closest(".field").hidden = post;
+    $("#goalNote").textContent = {
+      direct: `A conversa cai no Direct de @${ADS.info.conta.instagram}${botConfig().instagram === true ? ", e o robô responde" : ""}.`,
+      whatsapp: "Vai para o número de WhatsApp ligado à sua Página do Facebook.",
+      site: "Abre a página do imóvel no seu site.",
+    }[f.destino];
+    box.querySelector(".paidtotal").innerHTML =
+      `Previsão: <b>até ${adCost(total)}</b> em ${+f.dias || 0} ${+f.dias === 1 ? "dia" : "dias"}, cobrados pela Meta na sua conta de anúncios. Impostos podem ser somados.`;
+    if (post && !posts.dataset.ok) {
+      posts.dataset.ok = 1;
+      posts.innerHTML = '<p class="sub">Buscando suas publicações...</p>';
+      cloud
+        .ads("publicacoes")
+        .then(({ publicacoes }) => {
+          posts.innerHTML = publicacoes.length
+            ? publicacoes
+                .map(
+                  (x) =>
+                    `<label title="${esc(x.legenda)}"><input type="radio" name="publicacao_id" value="${esc(x.id)}">${safeURL(x.imagem) ? `<img src="${esc(safeURL(x.imagem))}" alt="${esc(x.legenda || "Publicação")}" loading="lazy" referrerpolicy="no-referrer">` : `<span>${esc(x.legenda || "Publicação")}</span>`}</label>`,
+                )
+                .join("")
+            : '<p class="sub">Nenhuma publicação encontrada.</p>';
+        })
+        .catch((e) => {
+          delete posts.dataset.ok;
+          posts.innerHTML = `<p class="sub">${esc(e.message)}</p>`;
+        });
+    }
+  };
+  box.addEventListener("input", update);
+  update();
+}
+const toBase64 = (blob) =>
+  new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result.split(",")[1]);
+    r.onerror = () => no(new Error("Não consegui ler a imagem."));
+    r.readAsDataURL(blob);
+  });
 function instaCard() {
   const c = cloud.insta,
     ok = c && !c.erro,
@@ -2262,6 +2441,7 @@ function render() {
     $(".threadlist").scrollTop = threadPosition || 0;
   }
   if ($("#instaForm")) $("#instaForm").onsubmit = connectInsta;
+  if ($("#adsForm")) $("#adsForm").onsubmit = connectAds;
   if ($("#botForm")) {
     $("#botForm").onsubmit = saveBot;
     $("#botTest").onsubmit = testBot;
@@ -2373,6 +2553,24 @@ function doAction(action) {
       bot.draft = { ...bot.draft, instagram: !botConfig().instagram };
       render();
       return saveBot();
+    case "adsReload":
+      ADS.info = null;
+      loadAds();
+      break;
+    case "adsOff":
+      return modal(
+        "Desconectar a conta de anúncios?",
+        `<p>O CRM deixa de enviar e acompanhar anúncios. Os que já estão no Gerenciador continuam como estão, inclusive os que estiverem no ar.</p><div class="formactions">${button("Voltar", "closeModal")}${button("Desconectar", "adsOffNow", true)}</div>`,
+      );
+    case "adsOffNow":
+      closeModal();
+      return cloud
+        .ads("desconectar")
+        .then(() => {
+          toast("Conta de anúncios desconectada.");
+          return loadAds();
+        })
+        .catch((e) => toast(e.message));
     case "instaPick":
       closeModal();
       return connectInsta(null, id);
@@ -2716,6 +2914,7 @@ document.addEventListener("input", (e) => {
   if (key === "messageText") return cacheDraft();
   if (key === "metaToken") return (bot.token = val);
   if (key === "igToken") return (bot.igToken = val);
+  if (key === "adsToken") return (ADS.token = val);
   if (key === "botText") return (bot.text = val);
   if (key.startsWith("bot-")) {
     const name = { nome: "nome", limite: "limite_diario", conhecimento: "conhecimento" }[key.slice(4)];

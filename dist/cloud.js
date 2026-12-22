@@ -644,6 +644,13 @@ const copyPhoto = async (url) =>
       "Não consegui copiar a foto.",
     )
   ).url;
+// Tráfego pago: função trafego-pago. Os anúncios nascem pausados na Meta.
+const ads = (acao, extra = {}) =>
+  call(
+    "trafego-pago",
+    { body: { acao, empresa_id: company.id, ...extra } },
+    "Não consegui falar com a Meta. Confira a internet e veja no Gerenciador se o anúncio chegou antes de repetir.",
+  );
 // Atendente com IA: função robo-ia
 const robot = (acao, extra = {}) =>
   call(
@@ -821,6 +828,7 @@ export default {
   send,
   canSend,
   setBot,
+  ads,
   openThread,
   media,
   uploadPhoto,
