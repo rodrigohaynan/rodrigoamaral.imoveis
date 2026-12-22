@@ -295,15 +295,16 @@ export async function capa(canvas, p, o) {
     altura = alturaDe(bs),
     rodapeY = H - F.base - 90;
   if (o.modelo === "foto") {
-    cobrir(ctx, fotos[0], 0, 0, W, H);
-    const inicio = rodapeY - 56 - altura - 60;
-    const g = ctx.createLinearGradient(0, inicio - 360, 0, inicio + 160);
+    // A foto ocupa toda a parte de cima, sem nada por cima dela;
+    // só a borda de baixo se funde ao painel azul das informações.
+    const inicio = rodapeY - 56 - altura - 48,
+      fimFoto = inicio + 90;
+    cobrir(ctx, fotos[0], 0, 0, W, fimFoto);
+    const g = ctx.createLinearGradient(0, inicio - 110, 0, fimFoto);
     g.addColorStop(0, "rgba(6,20,36,0)");
-    g.addColorStop(1, "rgba(6,20,36,.96)");
+    g.addColorStop(1, "rgba(6,20,36,1)");
     ctx.fillStyle = g;
-    ctx.fillRect(0, inicio - 360, W, 520);
-    ctx.fillStyle = "rgba(6,20,36,.96)";
-    ctx.fillRect(0, inicio + 160, W, H);
+    ctx.fillRect(0, inicio - 110, W, fimFoto - inicio + 110);
     // véu no topo para as etiquetas
     const t = ctx.createLinearGradient(0, 0, 0, F.topo + 200);
     t.addColorStop(0, "rgba(6,20,36,.45)");
