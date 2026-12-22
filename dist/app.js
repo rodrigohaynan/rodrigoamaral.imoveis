@@ -1920,7 +1920,39 @@ function adRow(a) {
     res = a.gasto
       ? `${adCost(a.gasto)} gastos · ${a.alcance.toLocaleString("pt-BR")} pessoas · ${r.destino === "site" ? `${a.cliques} cliques` : `${a.conversas} conversas`}`
       : `${adCost(r.diaria || 0)} por dia · ${r.dias} ${r.dias === 1 ? "dia" : "dias"} · ${adGoal[r.destino] || ""}`;
-  return `<div class="adrow"><div><b>${esc(p ? `${p.code ? p.code + " · " : ""}${p.title}` : "Imóvel removido")}</b><span class="sub">${esc(res)}</span></div>${a.situacao ? pill(a.situacao, { "No ar": "green", "Em análise": "amber", Pausado: "" }[a.situacao] ?? "red") : ""}${sourceLink(a.link, "Abrir ↗")}</div>`;
+  return `<div class="adrow"><div><b>${esc(p ? `${p.code ? p.code + " · " : ""}${p.title}` : "Imóvel removido")}</b><span class="sub">${esc(res)}</span></div>${a.situacao ? pill(a.situacao, { "No ar": "green", "Em análise": "amber", Pausado: "" }[a.situacao] ?? "red") : ""}<div class="adbtns">${a.situacao === "Pausado" ? button("Colocar no ar", "adOn:" + a.id, true) : ["No ar", "Em análise"].includes(a.situacao) ? button("Pausar", "adOff:" + a.id) : ""}${sourceLink(a.link, "Detalhes ↗")}</div></div>`;
+}
+const adsWarning = () =>
+  `<div class="adwarn">${hint(ADS.info.aviso, "warning")}${sourceLink("https://business.facebook.com/billing_hub/accounts/details?asset_id=" + ADS.info.conta.conta_id, "Abrir Cobrança da Meta ↗")}</div>`;
+/** Última etapa: confirma o gasto e coloca no ar, sem abrir o Gerenciador. */
+function adLaunch(a, sent = false) {
+  const r = a.resumo,
+    p = prop(a.imovel_id);
+  modal(
+    sent ? "Anúncio pronto" : "Colocar no ar?",
+    `<form>${sent ? "<p>O anúncio já está na sua conta da Meta, pausado.</p>" : `<p><b>${esc(p?.title || "Anúncio")}</b></p>`}
+    ${ADS.info?.aviso ? adsWarning() : ""}
+    <p class="paidtotal">${
+      a.fim
+        ? `Volta a gastar <b>${adCost(r.diaria)} por dia</b>, até ${new Date(a.fim).toLocaleDateString("pt-BR")}.`
+        : `Ao colocar no ar, a Meta cobra <b>${adCost(r.diaria)} por dia</b> durante ${r.dias} ${r.dias === 1 ? "dia" : "dias"}: <b>até ${adCost(r.diaria * r.dias)}</b> no total, da sua conta de anúncios. Impostos podem ser somados.`
+    }</p>
+    <p class="sub">A Meta analisa o anúncio antes de mostrar, normalmente em até 24 horas. Você pode pausar quando quiser em Integrações.</p>
+    <div class="formactions">${button(sent ? "Deixar pausado" : "Voltar", "closeModal")}<button class="btn primary" type="submit">Colocar no ar</button></div></form>`,
+    async () => {
+      const submit = $('#modal [type="submit"]');
+      submit.textContent = "Colocando no ar...";
+      try {
+        await cloud.ads("ligar", { id: a.id });
+      } catch (e) {
+        submit.textContent = "Colocar no ar";
+        throw e;
+      }
+      closeModal();
+      toast("Anúncio enviado para o ar. Agora a Meta analisa.");
+      loadAds();
+    },
+  );
 }
 function adsCard() {
   const c = ADS.info?.conta,
@@ -1930,7 +1962,7 @@ function adsCard() {
   if (!ADS.info)
     return `${top(ADS.error ? "Sem resposta" : "Carregando", ADS.error ? "red" : "")}<p>${esc(ADS.error || "Consultando a conta de anúncios...")}</p>${ADS.error ? `<div class="actions">${button("Tentar de novo", "adsReload")}</div>` : ""}</article>`;
   if (c)
-    return `${top(ADS.info.erro ? "Sem acesso" : "Conectado", ADS.info.erro ? "red" : "green")}<p>Conta ${esc(c.conta)}, Página ${esc(c.pagina)} e @${esc(c.instagram)}. Os anúncios chegam pausados: você confere e ativa no Gerenciador.</p>${ADS.info.aviso && !ADS.info.erro ? hint(ADS.info.aviso, "warning") : ""}${ADS.info.erro ? `<p class="sub">${esc(ADS.info.erro.mensagem)}</p>` : ""}${sent.length ? `<div class="adlist">${sent.map(adRow).join("")}</div>` : `<p class="sub">Para enviar o primeiro: Imóveis → abra o imóvel → Criar anúncio → Anunciar pago.</p>`}<div class="actions">${sourceLink(ADS_MANAGER + "?act=" + c.conta_id, "Gerenciador ↗")}${button("Atualizar", "adsReload")}${button("Desconectar", "adsOff")}</div></article>`;
+    return `${top(ADS.info.erro ? "Sem acesso" : "Conectado", ADS.info.erro ? "red" : "green")}<p>Conta ${esc(c.conta)}, Página ${esc(c.pagina)} e @${esc(c.instagram)}. Os anúncios chegam pausados: só gastam depois que você toca em Colocar no ar.</p>${ADS.info.aviso && !ADS.info.erro ? adsWarning() : ""}${ADS.info.erro ? `<p class="sub">${esc(ADS.info.erro.mensagem)}</p>` : ""}${sent.length ? `<div class="adlist">${sent.map(adRow).join("")}</div>` : `<p class="sub">Para enviar o primeiro: Imóveis → abra o imóvel → Criar anúncio → Anunciar pago.</p>`}<div class="actions">${sourceLink(ADS_MANAGER + "?act=" + c.conta_id, "Gerenciador ↗")}${button("Atualizar", "adsReload")}${button("Desconectar", "adsOff")}</div></article>`;
   return `${top("Pendente", "amber")}<p>Envie os anúncios dos imóveis direto para o Gerenciador de Anúncios da Meta.</p><ol class="steps"><li>${sourceLink(USE_CASES, "Casos de uso do app ↗")}: adicione “Criar e gerenciar anúncios com a API de Marketing”</li><li>${sourceLink(SYSTEM_USERS, "Usuários do sistema ↗")}: escolha o usuário e, em <b>Atribuir ativos</b>, dê acesso total à conta de anúncios, à Página, ao Instagram e ao app</li><li>Toque em <b>Gerar token</b>, escolha o app, validade <b>Nunca</b> e marque: ads_management, ads_read, business_management, pages_show_list, pages_read_engagement, pages_manage_ads e instagram_basic</li><li>Cole o token aqui</li></ol>
   <form id="adsForm"><div class="field"><label for="adsToken">Token de anúncios</label><input id="adsToken" type="password" autocomplete="off" required value="${esc(ADS.token)}"></div><p class="sub" role="alert">${esc(ADS.error)}</p><div class="formactions"><button class="btn primary" type="submit" ${ADS.busy ? "disabled" : ""}>${ADS.busy ? "Conectando..." : "Conectar"}</button></div></form></article>`;
 }
@@ -1981,7 +2013,7 @@ async function paidAd(p, art) {
   const number = (label, name, val, min, max) => field(label, name, val, "number", `required min="${min}" max="${max}" step="1" inputmode="numeric"`);
   modal(
     "Anunciar no Instagram",
-    `<form class="paidform">${ADS.info.aviso ? hint(ADS.info.aviso, "warning") : ""}${before ? hint(`Este imóvel já tem ${before === 1 ? "1 anúncio enviado" : before + " anúncios enviados"}. Este será mais um.`) : ""}
+    `<form class="paidform">${ADS.info.aviso ? adsWarning() : ""}${before ? hint(`Este imóvel já tem ${before === 1 ? "1 anúncio enviado" : before + " anúncios enviados"}. Este será mais um.`) : ""}
     <div class="field full"><span class="label">O que anunciar</span>${seg("arte", [["nova", "A arte que criei"], ["post", "Publicação do Instagram"]], "nova")}</div>
     <div class="paidart"><img src="${url}" alt="Arte do anúncio"><p class="sub">${art.formato === "story" ? "Aparece nos Stories e Reels." : "Aparece no Feed e no Explorar."} Vai só a imagem principal, sem as fotos extras.</p></div>
     <div class="igposts" hidden></div>
@@ -1990,12 +2022,12 @@ async function paidAd(p, art) {
     <div class="field"><label for="f-raio">Região</label><select id="f-raio" name="raio">${REACH.map(([v, t]) => `<option value="${v}">${t.replace("Cidade", p.city || "Cidade").replace("a cidade", p.city || "a cidade")}</option>`).join("")}</select></div>${number("Idade a partir de", "idade_min", 25, 18, 65)}</div>
     <div class="field full"><label for="f-legenda">Texto do anúncio</label><textarea id="f-legenda" name="legenda" rows="6" maxlength="2200">${esc(art.legenda)}</textarea></div>
     <p class="paidtotal"></p>
-    <div class="formactions">${back}<button type="submit" class="btn primary">Enviar para o Gerenciador</button></div></form>`,
+    <div class="formactions">${back}<button type="submit" class="btn primary">Continuar</button></div></form>`,
     async (f) => {
       const submit = $('#modal [type="submit"]'),
         post = f.arte === "post";
       if (post && !f.publicacao_id) return toast("Escolha uma publicação.");
-      submit.textContent = "Enviando...";
+      submit.textContent = "Preparando na Meta...";
       try {
         const r = await cloud.ads("criar", {
           imovel_id: p.id,
@@ -2010,12 +2042,9 @@ async function paidAd(p, art) {
           ...(post ? { publicacao_id: f.publicacao_id } : { imagem: await toBase64(art.blob) }),
         });
         loadAds();
-        modal(
-          "Anúncio no Gerenciador",
-          `<p>O anúncio foi criado <b>pausado</b> e ainda não gasta nada. No Gerenciador, confira a prévia e ligue os três níveis: campanha, conjunto e anúncio.</p><p class="sub">Limite: ${adCost(+f.diaria)} por dia, até ${shortDate(datePlus(nowDate(), +f.dias))}. Se ligar depois de hoje, ele roda menos dias; a data final muda lá no conjunto.</p><div class="formactions">${button("Fechar", "closeModal")}${sourceLink(r.link, "Abrir no Gerenciador ↗").replace('class="btn', 'class="btn primary')}</div>`,
-        );
+        adLaunch({ id: r.id, imovel_id: p.id, resumo: r.resumo, fim: null }, true);
       } finally {
-        if (submit.isConnected) submit.textContent = "Enviar para o Gerenciador";
+        if (submit.isConnected) submit.textContent = "Continuar";
       }
     },
     "paidmodal",
@@ -2553,6 +2582,18 @@ function doAction(action) {
       bot.draft = { ...bot.draft, instagram: !botConfig().instagram };
       render();
       return saveBot();
+    case "adOn": {
+      const a = ADS.info?.anuncios.find((x) => x.id === id);
+      return a && adLaunch(a);
+    }
+    case "adOff":
+      return cloud
+        .ads("pausar", { id })
+        .then(() => {
+          toast("Anúncio pausado.");
+          return loadAds();
+        })
+        .catch((e) => toast(e.message));
     case "adsReload":
       ADS.info = null;
       loadAds();
