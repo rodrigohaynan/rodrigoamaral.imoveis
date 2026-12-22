@@ -230,7 +230,7 @@ html:not(.com-js) .palco .faixa{grid-template-columns:1fr}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}`;
 
 const RODAPE = (nota) =>
-  `<footer class="faixa"><span>${nota}</span><a href="/painel" rel="nofollow">Área do corretor</a></footer>`;
+  `<footer class="faixa"><span>${nota}</span><a href="/privacidade">Privacidade</a><a href="/painel" rel="nofollow">Área do corretor</a></footer>`;
 const metas = (lista) =>
   lista.map(([k, v, attr = "property"]) => `<meta ${attr}="${k}" content="${esc(v)}">\n`).join("");
 
