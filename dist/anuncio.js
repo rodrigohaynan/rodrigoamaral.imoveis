@@ -83,10 +83,9 @@ function cobrir(ctx, img, x, y, w, h, r = 0) {
     iw = img.width * s,
     ih = img.height * s;
   ctx.save();
-  if (r) {
-    arredondado(ctx, x, y, w, h, r);
-    ctx.clip();
-  }
+  // Recorta sempre: sem isso a foto passa da área e aparece embaixo do texto
+  arredondado(ctx, x, y, w, h, r);
+  ctx.clip();
   ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
   ctx.restore();
 }
