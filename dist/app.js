@@ -1936,8 +1936,8 @@ function adRow(a) {
   return `<div class="adrow"><div><b>${esc(p ? `${p.code ? p.code + " · " : ""}${p.title}` : "Imóvel removido")}</b><span class="sub">${esc(res)}</span></div>${a.situacao ? pill(a.situacao, { "No ar": "green", "Em análise": "amber", Pausado: "" }[a.situacao] ?? "red") : ""}
   ${a.versoes?.length > 1 && a.gasto ? `<ul class="advers">${a.versoes.map((v) => `<li><b>Versão ${esc(v.nome)}</b> ${adCost(v.gasto)} · ${result(v)}${v.situacao === "Pausado" && running ? " · pausada" : ""}</li>`).join("")}</ul>` : ""}
   ${au ? `<div class="adaudit"><p><b>Auditoria:</b> ${esc(au.nota)}${crm?.contatos ? ` No CRM: ${crm.contatos} ${crm.contatos === 1 ? "contato" : "contatos"}, ${crm.qualificados} ${crm.qualificados === 1 ? "avançou" : "avançaram"} e ${crm.visitas} ${crm.visitas === 1 ? "marcou" : "marcaram"} visita.` : ""}</p>${(au.sugestoes || [])
-    .map((x) => `<div class="adtip"><p>${esc(x.texto)}</p>${x.tipo === "dica" || !running ? "" : button(x.tipo === "pausar_versao" ? "Pausar a pior" : "Pausar anúncio", `adApply:${a.id}:${x.tipo}`, true)}</div>`)
-    .join("")}${(au.feitas || []).length ? `<details><summary>Ajustes feitos (${au.feitas.length})</summary>${au.feitas.map((x) => `<p>${new Date(x.em).toLocaleDateString("pt-BR")}: ${esc(x.texto)}</p>`).join("")}</details>` : ""}</div>` : ""}
+    .map((x) => `<div class="adtip"><p>${esc(x.texto)}</p>${x.novo ? `<blockquote class="adnew">${esc(x.novo)}</blockquote>` : ""}${x.tipo === "dica" || !running ? "" : button({ nova_versao: "Testar este texto", pausar_versao: "Pausar a versão" }[x.tipo] || "Pausar anúncio", `adApply:${a.id}:${x.tipo}`, true)}</div>`)
+    .join("")}${(au.feitas || []).length ? `<details><summary>Ajustes feitos (${au.feitas.length})</summary>${au.feitas.map((x) => `<p>${new Date(x.em).toLocaleDateString("pt-BR")}: ${esc(x.texto)}</p>${x.novo ? `<blockquote class="adnew">${esc(x.novo)}</blockquote>` : ""}`).join("")}</details>` : ""}</div>` : ""}
   <div class="adbtns">${a.situacao === "Pausado" ? button("Colocar no ar", "adOn:" + a.id, true) : ["No ar", "Em análise"].includes(a.situacao) ? button("Pausar", "adOff:" + a.id) : ""}${sourceLink(a.link, "Detalhes ↗")}</div></div>`;
 }
 const adsWarning = () =>
@@ -1980,7 +1980,7 @@ function adsCard() {
   if (!ADS.info)
     return `${top(ADS.error ? "Sem resposta" : "Carregando", ADS.error ? "red" : "")}<p>${esc(ADS.error || "Consultando a conta de anúncios...")}</p>${ADS.error ? `<div class="actions">${button("Tentar de novo", "adsReload")}</div>` : ""}</article>`;
   if (c)
-    return `${top(ADS.info.erro ? "Sem acesso" : "Conectado", ADS.info.erro ? "red" : "green")}<p>Conta ${esc(c.conta)}, Página ${esc(c.pagina)} e @${esc(c.instagram)}. Os anúncios chegam pausados: só gastam depois que você toca em Colocar no ar.</p>${ADS.info.aviso && !ADS.info.erro ? adsWarning() : ""}${ADS.info.erro ? `<p class="sub">${esc(ADS.info.erro.mensagem)}</p>` : ""}${sent.length ? `<div class="adlist">${sent.map(adRow).join("")}</div><label class="check adauto"><input type="checkbox" id="adsAuto" ${c.auto ? "checked" : ""}><span>Pausar sozinho o que estiver claramente ruim. Nunca aumenta o gasto.</span></label><p class="sub">A auditoria roda a cada 6 horas.</p>` : `<p class="sub">Para enviar o primeiro: Imóveis → abra o imóvel → Criar anúncio → Anunciar pago.</p>`}<div class="actions">${sourceLink(ADS_MANAGER + "?act=" + c.conta_id, "Gerenciador ↗")}${sent.length ? button("Auditar agora", "adsAudit") : button("Atualizar", "adsReload")}${button("Desconectar", "adsOff")}</div></article>`;
+    return `${top(ADS.info.erro ? "Sem acesso" : "Conectado", ADS.info.erro ? "red" : "green")}<p>Conta ${esc(c.conta)}, Página ${esc(c.pagina)} e @${esc(c.instagram)}. Os anúncios chegam pausados: só gastam depois que você toca em Colocar no ar.</p>${ADS.info.aviso && !ADS.info.erro ? adsWarning() : ""}${ADS.info.erro ? `<p class="sub">${esc(ADS.info.erro.mensagem)}</p>` : ""}${sent.length ? `<div class="adlist">${sent.map(adRow).join("")}</div><label class="check adauto"><input type="checkbox" id="adsAuto" ${c.auto ? "checked" : ""}><span>Corrigir sozinho: testa outro texto escrito pela IA quando ninguém chama e pausa o que não rende. Nunca aumenta o gasto, e você é avisado de cada ajuste.</span></label><p class="sub">A auditoria roda a cada 6 horas.</p>` : `<p class="sub">Para enviar o primeiro: Imóveis → abra o imóvel → Criar anúncio → Anunciar pago.</p>`}<div class="actions">${sourceLink(ADS_MANAGER + "?act=" + c.conta_id, "Gerenciador ↗")}${sent.length ? button("Auditar agora", "adsAudit") : button("Atualizar", "adsReload")}${button("Desconectar", "adsOff")}</div></article>`;
   return `${top("Pendente", "amber")}<p>Envie os anúncios dos imóveis direto para o Gerenciador de Anúncios da Meta.</p><ol class="steps"><li>${sourceLink(USE_CASES, "Casos de uso do app ↗")}: adicione “Criar e gerenciar anúncios com a API de Marketing”</li><li>${sourceLink(SYSTEM_USERS, "Usuários do sistema ↗")}: escolha o usuário e, em <b>Atribuir ativos</b>, dê acesso total à conta de anúncios, à Página, ao Instagram e ao app</li><li>Toque em <b>Gerar token</b>, escolha o app, validade <b>Nunca</b> e marque: ads_management, ads_read, business_management, pages_show_list, pages_read_engagement, pages_manage_ads e instagram_basic</li><li>Cole o token aqui</li></ol>
   <form id="adsForm"><div class="field"><label for="adsToken">Token de anúncios</label><input id="adsToken" type="password" autocomplete="off" required value="${esc(ADS.token)}"></div><p class="sub" role="alert">${esc(ADS.error)}</p><div class="formactions"><button class="btn primary" type="submit" ${ADS.busy ? "disabled" : ""}>${ADS.busy ? "Conectando..." : "Conectar"}</button></div></form></article>`;
 }
@@ -2535,7 +2535,7 @@ function render() {
       try {
         await cloud.ads("auto", { valor: on });
         ADS.info.conta.auto = on;
-        toast(on ? "O CRM vai pausar sozinho o que estiver ruim." : "O CRM só vai sugerir. Você decide.");
+        toast(on ? "O CRM vai corrigir os anúncios sozinho e avisar você." : "O CRM só vai sugerir. Você decide.");
       } catch (error) {
         e.target.checked = !on;
         toast(error.message);
@@ -2677,7 +2677,7 @@ function doAction(action) {
       return cloud
         .ads("aplicar", { id: adId, tipo })
         .then(() => {
-          toast(tipo === "pausar_versao" ? "Versão pausada. A verba segue na melhor." : "Anúncio pausado.");
+          toast({ nova_versao: "Texto novo enviado. A Meta analisa antes de mostrar.", pausar_versao: "Versão pausada. A verba segue na outra." }[tipo] || "Anúncio pausado.");
           return loadAds();
         })
         .catch((e) => toast(e.message));

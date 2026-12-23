@@ -3776,3 +3776,11 @@ body:has(dialog[open]) {
 .adauto input {
   flex: none;
 }
+
+.adnew {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--line);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
