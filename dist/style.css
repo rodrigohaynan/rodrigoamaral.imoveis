@@ -3713,3 +3713,59 @@ body:has(dialog[open]) {
   justify-items: start;
   margin: 12px 0;
 }
+.paidform .check,
+.adauto {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  line-height: 1.4;
+}
+.paidform .check[hidden] {
+  display: none;
+}
+.aitext {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.adrow > .advers,
+.adrow > .adaudit {
+  flex: 1 0 100%;
+}
+.advers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.adrow .advers b,
+.adrow .adaudit b {
+  display: inline;
+  white-space: normal;
+}
+.adaudit {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.adaudit p {
+  margin: 0;
+}
+.adtip {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.adaudit details {
+  margin-top: 8px;
+}
+.paidform .check input,
+.adauto input {
+  flex: none;
+}

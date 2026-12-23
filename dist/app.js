@@ -1374,7 +1374,15 @@ function adMaker(id) {
   if (real)
     $("#adPaid").onclick = () => {
       if (!slides.length) return aviso("Espere a arte ficar pronta.");
-      const art = { formato: o.formato, legenda: cap.value, titulo: o.titulo || p.title };
+      const art = { formato: o.formato, legenda: cap.value, propria: legendaPropria, preco: o.mostrarPreco, titulo: o.titulo || p.title };
+      // Versão B: a mesma arte abrindo com a foto seguinte
+      const outra = (o.principal + 1) % fotos.length;
+      art.blobB = async () => {
+        if (fotos.length < 2) return null;
+        const c = document.createElement("canvas");
+        await anuncio.capa(c, p, { ...o, fotos: [...fotos.slice(outra), ...fotos.slice(0, outra)] });
+        return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92));
+      };
       slides[0].toBlob((blob) => (blob ? paidAd(p, { ...art, blob }) : aviso("Não foi possível gerar a imagem.")), "image/jpeg", 0.92);
     };
   desenhar();
@@ -1917,10 +1925,20 @@ const adGoal = { direct: "Direct", whatsapp: "WhatsApp", site: "Página do imóv
 function adRow(a) {
   const p = prop(a.imovel_id),
     r = a.resumo || {},
+    site = r.destino === "site",
+    result = (x) => (site ? `${x.cliques} ${x.cliques === 1 ? "clique" : "cliques"}` : `${x.conversas} ${x.conversas === 1 ? "conversa" : "conversas"}`),
     res = a.gasto
-      ? `${adCost(a.gasto)} gastos · ${a.alcance.toLocaleString("pt-BR")} pessoas · ${r.destino === "site" ? `${a.cliques} cliques` : `${a.conversas} conversas`}`
-      : `${adCost(r.diaria || 0)} por dia · ${r.dias} ${r.dias === 1 ? "dia" : "dias"} · ${adGoal[r.destino] || ""}`;
-  return `<div class="adrow"><div><b>${esc(p ? `${p.code ? p.code + " · " : ""}${p.title}` : "Imóvel removido")}</b><span class="sub">${esc(res)}</span></div>${a.situacao ? pill(a.situacao, { "No ar": "green", "Em análise": "amber", Pausado: "" }[a.situacao] ?? "red") : ""}<div class="adbtns">${a.situacao === "Pausado" ? button("Colocar no ar", "adOn:" + a.id, true) : ["No ar", "Em análise"].includes(a.situacao) ? button("Pausar", "adOff:" + a.id) : ""}${sourceLink(a.link, "Detalhes ↗")}</div></div>`;
+      ? `${adCost(a.gasto)} gastos · ${a.alcance.toLocaleString("pt-BR")} pessoas · ${result(a)}`
+      : `${adCost(r.diaria || 0)} por dia · ${r.dias} ${r.dias === 1 ? "dia" : "dias"} · ${adGoal[r.destino] || ""}`,
+    au = a.auditoria,
+    running = a.situacao === "No ar",
+    crm = au?.crm;
+  return `<div class="adrow"><div><b>${esc(p ? `${p.code ? p.code + " · " : ""}${p.title}` : "Imóvel removido")}</b><span class="sub">${esc(res)}</span></div>${a.situacao ? pill(a.situacao, { "No ar": "green", "Em análise": "amber", Pausado: "" }[a.situacao] ?? "red") : ""}
+  ${a.versoes?.length > 1 && a.gasto ? `<ul class="advers">${a.versoes.map((v) => `<li><b>Versão ${esc(v.nome)}</b> ${adCost(v.gasto)} · ${result(v)}${v.situacao === "Pausado" && running ? " · pausada" : ""}</li>`).join("")}</ul>` : ""}
+  ${au ? `<div class="adaudit"><p><b>Auditoria:</b> ${esc(au.nota)}${crm?.contatos ? ` No CRM: ${crm.contatos} ${crm.contatos === 1 ? "contato" : "contatos"}, ${crm.qualificados} ${crm.qualificados === 1 ? "avançou" : "avançaram"} e ${crm.visitas} ${crm.visitas === 1 ? "marcou" : "marcaram"} visita.` : ""}</p>${(au.sugestoes || [])
+    .map((x) => `<div class="adtip"><p>${esc(x.texto)}</p>${x.tipo === "dica" || !running ? "" : button(x.tipo === "pausar_versao" ? "Pausar a pior" : "Pausar anúncio", `adApply:${a.id}:${x.tipo}`, true)}</div>`)
+    .join("")}${(au.feitas || []).length ? `<details><summary>Ajustes feitos (${au.feitas.length})</summary>${au.feitas.map((x) => `<p>${new Date(x.em).toLocaleDateString("pt-BR")}: ${esc(x.texto)}</p>`).join("")}</details>` : ""}</div>` : ""}
+  <div class="adbtns">${a.situacao === "Pausado" ? button("Colocar no ar", "adOn:" + a.id, true) : ["No ar", "Em análise"].includes(a.situacao) ? button("Pausar", "adOff:" + a.id) : ""}${sourceLink(a.link, "Detalhes ↗")}</div></div>`;
 }
 const adsWarning = () =>
   `<div class="adwarn">${hint(ADS.info.aviso, "warning")}${sourceLink("https://business.facebook.com/billing_hub/accounts/details?asset_id=" + ADS.info.conta.conta_id, "Abrir Cobrança da Meta ↗")}</div>`;
@@ -1962,7 +1980,7 @@ function adsCard() {
   if (!ADS.info)
     return `${top(ADS.error ? "Sem resposta" : "Carregando", ADS.error ? "red" : "")}<p>${esc(ADS.error || "Consultando a conta de anúncios...")}</p>${ADS.error ? `<div class="actions">${button("Tentar de novo", "adsReload")}</div>` : ""}</article>`;
   if (c)
-    return `${top(ADS.info.erro ? "Sem acesso" : "Conectado", ADS.info.erro ? "red" : "green")}<p>Conta ${esc(c.conta)}, Página ${esc(c.pagina)} e @${esc(c.instagram)}. Os anúncios chegam pausados: só gastam depois que você toca em Colocar no ar.</p>${ADS.info.aviso && !ADS.info.erro ? adsWarning() : ""}${ADS.info.erro ? `<p class="sub">${esc(ADS.info.erro.mensagem)}</p>` : ""}${sent.length ? `<div class="adlist">${sent.map(adRow).join("")}</div>` : `<p class="sub">Para enviar o primeiro: Imóveis → abra o imóvel → Criar anúncio → Anunciar pago.</p>`}<div class="actions">${sourceLink(ADS_MANAGER + "?act=" + c.conta_id, "Gerenciador ↗")}${button("Atualizar", "adsReload")}${button("Desconectar", "adsOff")}</div></article>`;
+    return `${top(ADS.info.erro ? "Sem acesso" : "Conectado", ADS.info.erro ? "red" : "green")}<p>Conta ${esc(c.conta)}, Página ${esc(c.pagina)} e @${esc(c.instagram)}. Os anúncios chegam pausados: só gastam depois que você toca em Colocar no ar.</p>${ADS.info.aviso && !ADS.info.erro ? adsWarning() : ""}${ADS.info.erro ? `<p class="sub">${esc(ADS.info.erro.mensagem)}</p>` : ""}${sent.length ? `<div class="adlist">${sent.map(adRow).join("")}</div><label class="check adauto"><input type="checkbox" id="adsAuto" ${c.auto ? "checked" : ""}><span>Pausar sozinho o que estiver claramente ruim. Nunca aumenta o gasto.</span></label><p class="sub">A auditoria roda a cada 6 horas.</p>` : `<p class="sub">Para enviar o primeiro: Imóveis → abra o imóvel → Criar anúncio → Anunciar pago.</p>`}<div class="actions">${sourceLink(ADS_MANAGER + "?act=" + c.conta_id, "Gerenciador ↗")}${sent.length ? button("Auditar agora", "adsAudit") : button("Atualizar", "adsReload")}${button("Desconectar", "adsOff")}</div></article>`;
   return `${top("Pendente", "amber")}<p>Envie os anúncios dos imóveis direto para o Gerenciador de Anúncios da Meta.</p><ol class="steps"><li>${sourceLink(USE_CASES, "Casos de uso do app ↗")}: adicione “Criar e gerenciar anúncios com a API de Marketing”</li><li>${sourceLink(SYSTEM_USERS, "Usuários do sistema ↗")}: escolha o usuário e, em <b>Atribuir ativos</b>, dê acesso total à conta de anúncios, à Página, ao Instagram e ao app</li><li>Toque em <b>Gerar token</b>, escolha o app, validade <b>Nunca</b> e marque: ads_management, ads_read, business_management, pages_show_list, pages_read_engagement, pages_manage_ads e instagram_basic</li><li>Cole o token aqui</li></ol>
   <form id="adsForm"><div class="field"><label for="adsToken">Token de anúncios</label><input id="adsToken" type="password" autocomplete="off" required value="${esc(ADS.token)}"></div><p class="sub" role="alert">${esc(ADS.error)}</p><div class="formactions"><button class="btn primary" type="submit" ${ADS.busy ? "disabled" : ""}>${ADS.busy ? "Conectando..." : "Conectar"}</button></div></form></article>`;
 }
@@ -2007,6 +2025,7 @@ async function paidAd(p, art) {
       "Anunciar no Instagram",
       `<p>${esc(ADS.error || "Falta conectar a sua conta de anúncios da Meta. É uma vez só.")}</p><div class="formactions">${back}${button("Abrir Integrações", "go:integrations", true)}</div>`,
     );
+  let blobB = null;
   const url = URL.createObjectURL(art.blob),
     before = (ADS.info.anuncios || []).filter((a) => a.imovel_id === p.id && !["Apagado", "Arquivado"].includes(a.situacao)).length,
     page_ = propertyLink(p);
@@ -2015,18 +2034,24 @@ async function paidAd(p, art) {
     "Anunciar no Instagram",
     `<form class="paidform">${ADS.info.aviso ? adsWarning() : ""}${before ? hint(`Este imóvel já tem ${before === 1 ? "1 anúncio enviado" : before + " anúncios enviados"}. Este será mais um.`) : ""}
     <div class="field full"><span class="label">O que anunciar</span>${seg("arte", [["nova", "A arte que criei"], ["post", "Publicação do Instagram"]], "nova")}</div>
-    <div class="paidart"><img src="${url}" alt="Arte do anúncio"><p class="sub">${art.formato === "story" ? "Aparece nos Stories e Reels." : "Aparece no Feed e no Explorar."} Vai só a imagem principal, sem as fotos extras.</p></div>
+    <label class="check newonly"><input type="checkbox" name="duas" checked><span><b>Testar duas versões</b> com a mesma verba, para o CRM descobrir qual rende mais</span></label>
+    <div class="paidart"><img src="${url}" alt="Arte do anúncio, versão A"><img id="artB" alt="Arte do anúncio, versão B" hidden><p class="sub">${art.formato === "story" ? "Aparece nos Stories e Reels." : "Aparece no Feed e no Explorar."} Vai só a imagem principal, sem as fotos extras.</p></div>
     <div class="igposts" hidden></div>
     <div class="field full"><span class="label">Ao tocar, a pessoa vai para</span>${seg("destino", [["direct", "Direct"], ["whatsapp", "WhatsApp"], ["site", "Página do imóvel", !page_]], "direct")}<small class="sub" id="goalNote"></small></div>
     <div class="form-grid">${number("Valor por dia (R$)", "diaria", 20, 6, 1000)}${number("Quantos dias", "dias", 7, 1, 60)}
     <div class="field"><label for="f-raio">Região</label><select id="f-raio" name="raio">${REACH.map(([v, t]) => `<option value="${v}">${t.replace("Cidade", p.city || "Cidade").replace("a cidade", p.city || "a cidade")}</option>`).join("")}</select></div>${number("Idade a partir de", "idade_min", 25, 18, 65)}</div>
-    <div class="field full"><label for="f-legenda">Texto do anúncio</label><textarea id="f-legenda" name="legenda" rows="6" maxlength="2200">${esc(art.legenda)}</textarea></div>
+    <label class="check"><input type="checkbox" name="interesses" checked><span>Mostrar para quem se interessa por imóveis</span></label>
+    <div class="field full newonly"><label for="f-legenda">Texto <span class="onlytwo">da versão A</span></label><textarea id="f-legenda" name="legenda" rows="6" maxlength="2200">${esc(art.legenda)}</textarea></div>
+    <div class="field full newonly onlytwo"><label for="f-legenda_b">Texto da versão B</label><textarea id="f-legenda_b" name="legenda_b" rows="6" maxlength="2200"></textarea></div>
+    <div class="newonly aitext"><button type="button" class="btn" id="adWrite">${icon("spark")}Escrever com IA</button><small class="sub" id="aiNote" role="status"></small></div>
     <p class="paidtotal"></p>
     <div class="formactions">${back}<button type="submit" class="btn primary">Continuar</button></div></form>`,
     async (f) => {
       const submit = $('#modal [type="submit"]'),
         post = f.arte === "post";
       if (post && !f.publicacao_id) return toast("Escolha uma publicação.");
+      const two = !post && f.duas === "on";
+      if (two && !f.legenda_b.trim()) return toast("Escreva o texto da versão B ou desmarque “Testar duas versões”.");
       submit.textContent = "Preparando na Meta...";
       try {
         const r = await cloud.ads("criar", {
@@ -2039,7 +2064,9 @@ async function paidAd(p, art) {
           legenda: f.legenda,
           titulo: art.titulo,
           formato: art.formato,
+          interesses: f.interesses === "on",
           ...(post ? { publicacao_id: f.publicacao_id } : { imagem: await toBase64(art.blob) }),
+          ...(two ? { legenda_b: f.legenda_b, ...(blobB ? { imagem_b: await toBase64(blobB) } : {}) } : {}),
         });
         loadAds();
         adLaunch({ id: r.id, imovel_id: p.id, resumo: r.resumo, fim: null }, true);
@@ -2051,13 +2078,42 @@ async function paidAd(p, art) {
   );
   const box = $("#modal .paidform"),
     posts = box.querySelector(".igposts");
+  art.blobB?.()
+    .then((b) => {
+      if (!b || !box.isConnected) return;
+      blobB = b;
+      $("#artB").src = URL.createObjectURL(b);
+      update();
+    })
+    .catch(() => {});
+  const write = async () => {
+    const bt = $("#adWrite"),
+      before = box.legenda.value;
+    bt.disabled = true;
+    $("#aiNote").textContent = "Escrevendo os textos...";
+    try {
+      const t = await cloud.ads("textos", { imovel_id: p.id, mostrar_preco: art.preco });
+      if (!box.isConnected) return;
+      // Não apaga o que a pessoa escreveu enquanto a IA pensava
+      if (box.legenda.value === before) box.legenda.value = t.a;
+      box.legenda_b.value = t.b;
+      $("#aiNote").textContent = "Textos da IA. Confira antes de enviar.";
+    } catch (e) {
+      if (box.isConnected) $("#aiNote").textContent = e.message;
+    }
+    bt.disabled = false;
+  };
+  $("#adWrite").onclick = write;
   const update = () => {
     const f = Object.fromEntries(new FormData(box)),
       post = f.arte === "post",
       total = (+f.diaria || 0) * (+f.dias || 0);
     box.querySelector(".paidart").hidden = post;
     posts.hidden = !post;
-    box.querySelector("#f-legenda").closest(".field").hidden = post;
+    const two = !post && f.duas === "on";
+    box.querySelectorAll(".onlytwo").forEach((x) => (x.hidden = !two));
+    box.querySelectorAll(".newonly:not(.onlytwo)").forEach((x) => (x.hidden = post));
+    $("#artB").hidden = !two || !blobB;
     $("#goalNote").textContent = {
       direct: `A conversa cai no Direct de @${ADS.info.conta.instagram}${botConfig().instagram === true ? ", e o robô responde" : ""}.`,
       whatsapp: "Vai para o número de WhatsApp ligado à sua Página do Facebook.",
@@ -2088,6 +2144,8 @@ async function paidAd(p, art) {
   };
   box.addEventListener("input", update);
   update();
+  // Legenda padrão vira texto de anúncio; a que você escreveu fica como está
+  if (!art.propria) write();
 }
 const toBase64 = (blob) =>
   new Promise((ok, no) => {
@@ -2471,6 +2529,18 @@ function render() {
   }
   if ($("#instaForm")) $("#instaForm").onsubmit = connectInsta;
   if ($("#adsForm")) $("#adsForm").onsubmit = connectAds;
+  if ($("#adsAuto"))
+    $("#adsAuto").onchange = async (e) => {
+      const on = e.target.checked;
+      try {
+        await cloud.ads("auto", { valor: on });
+        ADS.info.conta.auto = on;
+        toast(on ? "O CRM vai pausar sozinho o que estiver ruim." : "O CRM só vai sugerir. Você decide.");
+      } catch (error) {
+        e.target.checked = !on;
+        toast(error.message);
+      }
+    };
   if ($("#botForm")) {
     $("#botForm").onsubmit = saveBot;
     $("#botTest").onsubmit = testBot;
@@ -2594,6 +2664,24 @@ function doAction(action) {
           return loadAds();
         })
         .catch((e) => toast(e.message));
+    case "adsAudit":
+      toast("Auditando os anúncios...");
+      return cloud
+        .ads("auditar")
+        .then(loadAds)
+        .then(() => toast("Auditoria atualizada."))
+        .catch((e) => toast(e.message));
+    case "adApply": {
+      const adId = id,
+        tipo = extra;
+      return cloud
+        .ads("aplicar", { id: adId, tipo })
+        .then(() => {
+          toast(tipo === "pausar_versao" ? "Versão pausada. A verba segue na melhor." : "Anúncio pausado.");
+          return loadAds();
+        })
+        .catch((e) => toast(e.message));
+    }
     case "adsReload":
       ADS.info = null;
       loadAds();
