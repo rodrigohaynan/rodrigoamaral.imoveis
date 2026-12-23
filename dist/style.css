@@ -3695,9 +3695,16 @@ body:has(dialog[open]) {
   display: block;
 }
 .adrow b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.adlist {
+  min-width: 0;
+  max-width: 100%;
+}
+.adrow > .pill {
+  flex: none;
+  align-self: flex-start;
 }
 .adrow {
   flex-wrap: wrap;
