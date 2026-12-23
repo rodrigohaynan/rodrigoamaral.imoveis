@@ -2338,7 +2338,7 @@ function robotAlerts() {
   const on = !!bot.device;
   const body = !cloud.alertsSupported()
     ? "<p>Este navegador não recebe avisos. No Android, abra o CRM no Chrome.</p>"
-    : `<p>Receba um aviso quando um cliente pedir você, ficar irritado, marcar visita ou escrever enquanto espera.</p><div class="actions">${on ? button("Enviar aviso de teste", "alertsTest", true) + button("Desligar neste aparelho", "alertsOff") : button("Ligar neste aparelho", "alertsOn", true)}</div>`;
+    : `<p>Receba um aviso quando um cliente pedir você, ficar irritado, marcar visita ou escrever enquanto espera. O número no ícone do app mostra quantos avisos você ainda não abriu.</p><div class="actions">${on ? button("Enviar aviso de teste", "alertsTest", true) + button("Desligar neste aparelho", "alertsOff") : button("Ligar neste aparelho", "alertsOn", true)}</div>`;
   return `<section class="card panel">${head("Avisos no celular", pill(on ? "Ligados" : "Desligados", on ? "green" : "amber"))}${body}</section>`;
 }
 async function testBot(e) {
@@ -3233,6 +3233,13 @@ async function openCompany() {
     openFromAlert(wanted);
   }
   navigator.serviceWorker?.addEventListener("message", (e) => openFromAlert(e.data?.cliente));
+  // Quem já ligou os avisos recebe a versão nova do serviço de avisos
+  navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
+  cloud.readAlerts();
+  // Voltou ao app com uma conversa na tela: o aviso dela está lido
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && page === "inbox" && selected && (mobileChat || innerWidth > 700)) cloud.readAlerts(selected);
+  });
 }
 async function boot() {
   let demo = !cloud.configured;

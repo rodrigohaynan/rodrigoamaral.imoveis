@@ -565,6 +565,7 @@ async function setBot(l, on) {
   return answering;
 }
 async function openThread(l) {
+  if (l) readAlerts(l.id);
   if (!l?.contactId) return;
   sb.rpc("marcar_lida", { p_conversa: l.chatId }).then(() => {});
   const { data: chats } = await sb.from("conversas").select("id").eq("contato_id", l.contactId);
@@ -744,6 +745,18 @@ async function alertsOff() {
   await robot("aviso_desligar", { endpoint: device.endpoint });
   await device.unsubscribe();
 }
+// Avisos lidos saem da barra do celular, e o número do ícone acompanha.
+// Sem id: limpa só os avisos gerais, que não são de um cliente.
+async function readAlerts(id = "") {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (!reg) return;
+    const list = await reg.getNotifications();
+    list.filter((n) => (n.data?.cliente || "") === id).forEach((n) => n.close());
+    const left = list.filter((n) => (n.data?.cliente || "") !== id).length;
+    await (left ? navigator.setAppBadge?.(left) : navigator.clearAppBadge?.());
+  } catch {}
+}
 const ownPhoto = (url) => url.startsWith(`${SUPABASE_URL}/storage/`);
 const nextCode = () =>
   String(Math.max(0, ...state.properties.map((p) => parseInt(p.code) || 0)) + 1);
@@ -850,6 +863,7 @@ export default {
   },
   alertsSupported,
   alertsDevice,
+  readAlerts,
   alertsOn,
   alertsOff,
   get company() {
