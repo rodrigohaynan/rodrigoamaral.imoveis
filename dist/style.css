@@ -3784,3 +3784,22 @@ body:has(dialog[open]) {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+.lesson {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.lesson p {
+  margin: 0 0 8px;
+}
+.lessonhead {
+  margin: 18px 0 8px;
+}
+.lessons {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.lessons p {
+  margin: 10px 0 0;
+}

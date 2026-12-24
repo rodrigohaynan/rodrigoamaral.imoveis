@@ -2215,6 +2215,7 @@ async function loadBot() {
   } catch (e) {
     bot.error = e.message;
   }
+  if (page === "lia") loadLessons();
   if (page === "lia") refresh();
 }
 function robotStatus() {
@@ -2341,6 +2342,32 @@ function robotAlerts() {
     : `<p>Receba um aviso quando um cliente pedir você, ficar irritado, marcar visita ou escrever enquanto espera. O número no ícone do app mostra quantos avisos você ainda não abriu.</p><div class="actions">${on ? button("Enviar aviso de teste", "alertsTest", true) + button("Desligar neste aparelho", "alertsOff") : button("Ligar neste aparelho", "alertsOn", true)}</div>`;
   return `<section class="card panel">${head("Avisos no celular", pill(on ? "Ligados" : "Desligados", on ? "green" : "amber"))}${body}</section>`;
 }
+/** O que o robô tirou das conversas: lições em uso, o que falta o corretor completar e a nota de cada conversa. */
+function robotLessons() {
+  const d = bot.lessons,
+    on = d?.licoes.filter((x) => x.ativa) || [],
+    off = d?.licoes.filter((x) => !x.ativa) || [],
+    missing = d?.analises.filter((a) => a.faltou?.length) || [],
+    who = (a) => state.leads.find((l) => a.contato_id && l.contactId === a.contato_id),
+    item = (x) =>
+      `<div class="lesson"><p>${esc(x.texto)}</p>${x.motivo ? `<p class="sub">${esc(x.motivo)}</p>` : ""}${button(x.ativa ? "Não usar" : "Voltar a usar", `lessonSet:${x.id}:${x.ativa ? "off" : "on"}`)}</div>`;
+  return `<section class="card panel">${head("O que ele aprendeu", on.length ? pill(on.length === 1 ? "1 lição" : on.length + " lições", "green") : "")}
+  <p class="sub">Uma hora depois que a conversa para, ele relê o atendimento e melhora o próximo. Ele só aprende jeito de atender: preço, desconto e regras não mudam.</p>
+  ${d ? on.map(item).join("") || '<p class="lesson">Nenhuma lição ainda.</p>' : `<p>${esc(bot.lessonsError || "Carregando...")}</p>`}
+  ${missing.length ? `<h3 class="lessonhead">Você pode completar</h3>${missing.slice(0, 4).map((a) => `<div class="lesson">${a.faltou.map((t) => `<p>${esc(t)}</p>`).join("")}${who(a) ? link("Ver conversa de " + who(a).name, "open:" + who(a).id, "messages") : ""}</div>`).join("")}` : ""}
+  ${d?.analises.length ? `<details class="lessons"><summary>Últimas conversas analisadas</summary>${d.analises.map((a) => `<p><b>${a.nota}/10</b> ${esc(who(a)?.name || "")} ${esc(a.resumo)}</p>`).join("")}</details>` : ""}
+  ${off.length ? `<details class="lessons"><summary>Lições desligadas (${off.length})</summary>${off.map(item).join("")}</details>` : ""}
+  <div class="actions">${button(bot.learning ? "Analisando..." : "Analisar a última conversa", "lessonNow", !!d && !d.licoes.length)}</div></section>`;
+}
+async function loadLessons() {
+  bot.lessonsError = "";
+  try {
+    bot.lessons = await cloud.robot("aprendizados");
+  } catch (e) {
+    bot.lessonsError = e.message;
+  }
+  if (page === "lia") refresh();
+}
 async function testBot(e) {
   e.preventDefault();
   const text = $("#botText").value.trim();
@@ -2408,7 +2435,7 @@ function lia() {
         ["Esperando você", String(waiting)],
         ["Com você", String(chats.filter((l) => l.chatStatus === "humano").length)],
       ])}<div class="actions">${button("Ver pendentes", "pending", true, "messages")}${sourceLink(ATENDE, "Número e roteiro fixo ↗")}</div></section></div>
-  <div class="two">${robotTest()}${robotForm()}</div>${robotAlerts()}`
+  <div class="two">${robotTest()}${robotForm()}</div><div class="two">${robotLessons()}${robotAlerts()}</div>`
     );
   }
   return (
@@ -2664,6 +2691,25 @@ function doAction(action) {
           return loadAds();
         })
         .catch((e) => toast(e.message));
+    case "lessonSet":
+      return cloud
+        .robot("aprendizado_mudar", { id, ativa: extra === "on" })
+        .then(loadLessons)
+        .then(() => toast(extra === "on" ? "Lição em uso." : "Ele não vai mais usar essa lição."))
+        .catch((e) => toast(e.message));
+    case "lessonNow":
+      if (bot.learning) return;
+      bot.learning = true;
+      refresh();
+      return cloud
+        .robot("aprender_agora")
+        .then((x) => toast(x.novas.length ? "Ele aprendeu algo novo." : `Nota ${x.nota}/10. Nada novo para aprender.`))
+        .then(loadLessons)
+        .catch((e) => toast(e.message))
+        .finally(() => {
+          bot.learning = false;
+          if (page === "lia") refresh();
+        });
     case "adsAudit":
       toast("Auditando os anúncios...");
       return cloud
