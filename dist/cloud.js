@@ -53,7 +53,7 @@ const MEDIA = {
 };
 
 // ---------------------------------------------------------------- conversões
-const DERIVED = ["id", "name", "phone", "stage", "messages", "contactId", "chatId", "chatStatus", "chatChannel", "instaUser", "finance", "leadId"];
+const DERIVED = ["id", "name", "phone", "stage", "messages", "contactId", "contactIds", "chats", "chatId", "chatStatus", "chatChannel", "instaUser", "finance", "leadId"];
 function clientRow(l) {
   const dados = {};
   for (const [k, v] of Object.entries(l)) {
@@ -97,6 +97,8 @@ function clientFrom(row) {
     phone: row.telefone || "",
     stage: row.etapa,
     contactId: row.contato_id || "",
+    contactIds: row.contato_id ? [row.contato_id] : [],
+    chats: [],
     chatId: "",
     chatChannel: "",
     instaUser: "",
@@ -283,7 +285,7 @@ async function load() {
   let [clients, contacts, chats, recentMsgs, botLeads, props, visits, config, numbers] =
     await Promise.all([
       all(() => from("crm_clientes").order("id")),
-      all(() => from("contatos", "id,wa_id,nome,dados,criado_em").order("id")),
+      all(() => from("contatos", "id,wa_id,nome,dados,criado_em,cliente_id").order("id")),
       all(() =>
         from(
           "conversas",
@@ -304,9 +306,11 @@ async function load() {
     contacts.filter((c) => isInsta(c.wa_id)).map((c) => [c.id, c.dados?.instagram || ""]),
   );
 
+  // Uma ficha pode ter mais de um contato: a mesma pessoa no WhatsApp e no Instagram.
+  // Quem junta é o banco (crm_unir), por telefone, e-mail ou CPF iguais.
   // Contato novo no WhatsApp: liga ao cliente com o mesmo telefone ou cria a ficha
   const linked = new Set(clients.map((c) => c.contato_id).filter(Boolean));
-  const fresh = contacts.filter((c) => !linked.has(c.id));
+  const fresh = contacts.filter((c) => !c.cliente_id && !linked.has(c.id));
   if (fresh.length) {
     const create = [];
     for (const c of fresh) {
@@ -352,23 +356,32 @@ async function load() {
 
   const chatsBy = groupBy(chats, (c) => c.contato_id),
     msgsBy = groupBy(recentMsgs.data, (m) => m.conversa_id),
-    leadsBy = groupBy(botLeads, (x) => x.contato_id);
+    leadsBy = groupBy(botLeads, (x) => x.contato_id),
+    contactsBy = groupBy(contacts.filter((c) => c.cliente_id), (c) => c.cliente_id),
+    botOf = (l) =>
+      l.contactIds.flatMap((id) => leadsBy.get(id) || []).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
   const next = clients.map((row) => {
-    const l = clientFrom(row),
-      own = (chatsBy.get(row.contato_id) || []).sort((a, b) =>
-        (b.ultima_mensagem_em || b.criado_em).localeCompare(a.ultima_mensagem_em || a.criado_em),
-      );
-    const chat = own[0];
+    const l = clientFrom(row);
+    l.contactIds = [...new Set([...l.contactIds, ...(contactsBy.get(row.id) || []).map((c) => c.id)])];
+    const channelOf = (c) => (instaContacts.has(c.contato_id) ? "instagram" : "whatsapp"),
+      own = l.contactIds
+        .flatMap((id) => chatsBy.get(id) || [])
+        .sort((a, b) =>
+          (b.ultima_mensagem_em || b.criado_em).localeCompare(a.ultima_mensagem_em || a.criado_em),
+        );
+    // Vale a conversa mais recente, mas uma que espera o corretor vem antes
+    const chat = own.find((c) => c.status === "aguardando") || own[0];
+    l.chats = own.map((c) => ({ id: c.id, channel: channelOf(c), status: c.status, windowAt: c.ultima_entrada_em }));
     if (chat) {
       l.chatId = chat.id;
-      l.chatChannel = instaContacts.has(row.contato_id) ? "instagram" : "whatsapp";
-      l.instaUser = instaContacts.get(row.contato_id) || "";
+      l.chatChannel = channelOf(chat);
+      l.instaUser = l.contactIds.map((id) => instaContacts.get(id)).find(Boolean) || "";
       l.chatStatus = chat.status;
       l.ai = chat.status === "bot";
       l.handoff = chat.status === "aguardando";
       l.windowAt = chat.ultima_entrada_em;
       l.lastInbound = chat.ultima_entrada_em || chat.criado_em;
-      const msgs = own.flatMap((c) => msgsBy.get(c.id) || []).map(messageFrom(l.chatChannel));
+      const msgs = own.flatMap((c) => (msgsBy.get(c.id) || []).map(messageFrom(channelOf(c))));
       const known = new Set(msgs.map((m) => m.id));
       // Conversa aberta antes pode ter histórico mais antigo que o lote recente
       const older =
@@ -394,7 +407,7 @@ async function load() {
     }
     memory(l);
     // Dados da simulação ficam no lead do robô: aqui só aparecem, não são copiados para a ficha
-    const bot = (leadsBy.get(row.contato_id) || []).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
+    const bot = botOf(l);
     l.leadId = bot.at(-1)?.id || "";
     l.finance = financeOf(bot);
     return l;
@@ -402,7 +415,7 @@ async function load() {
   state.leads = merge(state.leads, next, clientRow);
   state.leads.forEach((l) => remember(clientRow, l, clients));
   state.leads.forEach((l) => {
-    const bot = (leadsBy.get(l.contactId) || []).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
+    const bot = botOf(l);
     const newest = bot.at(-1);
     if (newest && newest.criado_em > (l.botLeadAt || "")) {
       fillFromBot(l, newest.dados || {});
@@ -512,11 +525,11 @@ async function remove(kind, id) {
   const l = kind === "lead" && state.leads.find((x) => x.id === id);
   const [table, target] =
     kind === "lead"
-      ? l.contactId
-        ? ["contatos", l.contactId] // leva junto a ficha, as conversas e as visitas
-        : ["crm_clientes", id]
-      : ["imoveis", id];
-  const { error } = await sb.from(table).delete().eq("id", target);
+      ? l.contactIds.length
+        ? ["contatos", l.contactIds] // leva junto a ficha, as conversas e as visitas
+        : ["crm_clientes", [id]]
+      : ["imoveis", [id]];
+  const { error } = await sb.from(table).delete().in("id", target);
   if (error) throw new Error(friendly(error, "Não consegui excluir."));
   const prefix = { lead: "crm_clientes", property: "imoveis" }[kind];
   snap.delete(prefix + id);
@@ -529,9 +542,12 @@ async function remove(kind, id) {
 }
 
 // ---------------------------------------------------------------- WhatsApp
-const windowOpen = (l) => !!l.windowAt && Date.now() - Date.parse(l.windowAt) < JANELA;
-const canSend = (l, ch = l.chatChannel) =>
-  !!(ch === l.chatChannel && (ch === "instagram" ? insta && !insta.erro : channel) && l.chatId && l.chatStatus !== "encerrada" && windowOpen(l));
+const windowOpen = (c) => !!c.windowAt && Date.now() - Date.parse(c.windowAt) < JANELA;
+// Conversa aberta do cliente naquele canal em que ainda dá para responder
+const chatFor = (l, ch = l.chatChannel) =>
+  (ch === "instagram" ? insta && !insta.erro : channel) &&
+  (l.chats || []).find((c) => c.channel === ch && c.status !== "encerrada" && windowOpen(c));
+const canSend = (l, ch) => !!chatFor(l, ch);
 async function call(name, options, fallback = "Não consegui falar com o WhatsApp. Confira a internet.") {
   const { data, error } = await sb.functions.invoke(name, options);
   if (!error) return data;
@@ -544,9 +560,11 @@ async function call(name, options, fallback = "Não consegui falar com o WhatsAp
   } catch {}
   throw Object.assign(new Error(detail || fallback), { code });
 }
-async function send(l, text) {
+async function send(l, text, ch) {
+  const chat = chatFor(l, ch);
   try {
-    await call("enviar-mensagem", { body: { conversa_id: l.chatId, texto: text } });
+    await call("enviar-mensagem", { body: { conversa_id: chat.id, texto: text } });
+    chat.status = "humano";
   } finally {
     pullSoon();
   }
@@ -566,10 +584,9 @@ async function setBot(l, on) {
 }
 async function openThread(l) {
   if (l) readAlerts(l.id);
-  if (!l?.contactId) return;
-  sb.rpc("marcar_lida", { p_conversa: l.chatId }).then(() => {});
-  const { data: chats } = await sb.from("conversas").select("id").eq("contato_id", l.contactId);
-  if (!chats?.length) return;
+  const chats = l?.chats || [];
+  if (!chats.length) return;
+  for (const c of chats) sb.rpc("marcar_lida", { p_conversa: c.id }).then(() => {});
   const { data } = await sb
     .from("mensagens")
     .select(MSG)
@@ -584,7 +601,7 @@ async function openThread(l) {
   const before = l.messages.length;
   l.messages = sortMessages([
     ...l.messages.filter((m) => !m.preview && !ids.has(m.id)),
-    ...data.map(messageFrom(l.chatChannel || "whatsapp")),
+    ...data.map((m) => messageFrom(chats.find((c) => c.id === m.conversa_id)?.channel || "whatsapp")(m)),
   ]);
   if (l.messages.length !== before) notify("data");
 }
@@ -671,6 +688,13 @@ async function readClient(l) {
   const { novos } = await robot("completar_ficha", { conversa_id: l.chatId });
   if (novos) await pull();
   return novos;
+}
+// A mesma pessoa em duas fichas: fica a primeira, com o histórico das duas
+async function join(keep, drop) {
+  if (dirty.size) await push();
+  const { error } = await sb.rpc("crm_unir_clientes", { p_fica: keep, p_sai: drop });
+  if (error) throw new Error(friendly(error, "Não consegui unir os cadastros."));
+  await pull();
 }
 async function saveFinance(l, finance) {
   let dados = finance;
@@ -849,6 +873,7 @@ export default {
   send,
   canSend,
   setBot,
+  join,
   ads,
   openThread,
   media,
