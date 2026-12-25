@@ -3,3 +3,4 @@
 .env.*
 !.env.example
 dist/painel.html
+dist/versao.json

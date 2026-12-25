@@ -23,4 +23,6 @@ writeFileSync(
 );
 // O CRM abre em /painel; a página inicial é o catálogo (netlify/edge-functions/site.js)
 copyFileSync(new URL("../dist/index.html", import.meta.url), new URL("../dist/painel.html", import.meta.url));
+// O app aberto no celular compara este número ao voltar para a tela e se atualiza sozinho
+writeFileSync(new URL("../dist/versao.json", import.meta.url), JSON.stringify({ versao: process.env.COMMIT_REF || "" }));
 console.log(url ? "CRM em modo real: " + url : "CRM em modo demonstração");

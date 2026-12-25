@@ -3270,7 +3270,13 @@ async function openCompany() {
   nav.find((n) => n[0] === "lia")[1] = "bot";
   selected = recent()[0]?.id;
   calDate = nowDate();
-  go("dashboard");
+  let back = "";
+  try {
+    back = sessionStorage.getItem("voltarPara") || "";
+    sessionStorage.removeItem("voltarPara");
+  } catch {}
+  go(nav.some((n) => n[0] === back) ? back : "dashboard");
+  autoUpdate();
   const url = new URL(location.href),
     wanted = url.searchParams.get("cliente");
   if (wanted) {
@@ -3285,6 +3291,27 @@ async function openCompany() {
   // Voltou ao app com uma conversa na tela: o aviso dela está lido
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && page === "inbox" && selected && (mobileChat || innerWidth > 700)) cloud.readAlerts(selected);
+  });
+}
+// O celular guarda o app aberto por dias: ao voltar para a tela, carrega a versão nova se houver
+const latest = () =>
+  fetch("/versao.json", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : {}))
+    .then((x) => x.versao || "")
+    .catch(() => "");
+async function autoUpdate() {
+  const mine = await latest();
+  if (!mine) return;
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) return;
+    const now = await latest();
+    // Nunca no meio de algo que a pessoa está escrevendo ou salvando
+    const writing = $modal.open || drafts.size || bot.draft || document.activeElement?.value || cloud.unsaved;
+    if (!now || now === mine || writing || document.hidden) return;
+    try {
+      sessionStorage.setItem("voltarPara", page);
+    } catch {}
+    location.reload();
   });
 }
 async function boot() {
