@@ -41,7 +41,7 @@ import {
   restoreDemo,
 } from "./core.js";
 import { icon } from "./icons.js";
-import cloud, { phoneKey } from "./cloud.js";
+import cloud from "./cloud.js";
 import { extrairTexto } from "./extrair.js";
 import * as anuncio from "./anuncio.js";
 // false = demonstração no navegador; true = dados reais, com login
@@ -1665,53 +1665,12 @@ const extraFrom = (text) =>
       .filter(Boolean)
       .map(([, k, v]) => [k, v]),
   );
-// Outra ficha que parece da mesma pessoa. Com nome igual e telefone, e-mail ou CPF iguais, o banco já junta sozinho.
-const plainName = (v) => norm(v).replace(/[^a-z ]/g, " ").trim().replace(/\s+/g, " ");
-function twinOf(l) {
-  if (!real) return null;
-  const fone = phoneKey(l.phone), nome = plainName(l.name), cpf = String(l.finance?.fin_cpf || "").replace(/\D/g, "");
-  return state.leads.find(
-    (x) =>
-      x.id !== l.id &&
-      !(l.notSame || []).includes(x.id) &&
-      !(x.notSame || []).includes(l.id) &&
-      ((fone && phoneKey(x.phone) === fone) ||
-        (l.email && norm(x.email) === norm(l.email)) ||
-        (cpf && String(x.finance?.fin_cpf || "").replace(/\D/g, "") === cpf) ||
-        (nome.includes(" ") && plainName(x.name) === nome)),
-  );
-}
-function twinCard(l) {
-  const x = twinOf(l);
-  return x
-    ? `<div class="botsummary twin"><b>${icon("users")}Pode ser a mesma pessoa</b><p>${esc(x.name)}${x.phone ? `, ${esc(x.phone)}` : ""} · ${leadChannels(x).map((c) => channels[c]).join(", ")}</p><p>${link("Unir cadastros", `askJoin:${l.id}:${x.id}`, "")} ${link("São pessoas diferentes", `notSame:${l.id}:${x.id}`, "")}</p></div>`
-    : "";
-}
-function askJoin(id, other) {
-  const l = lead(id), x = lead(other);
-  if (!l || !x) return;
-  modal(
-    "Unir cadastros?",
-    `<p>As conversas, visitas e anotações de <b>${esc(x.name)}</b> passam para a ficha de <b>${esc(l.name)}</b>. Onde as duas tiverem informações diferentes, vale a de ${esc(l.name)}.</p><div class="formactions">${button("Voltar", "closeModal")}${button("Unir", `joinNow:${id}:${other}`, true)}</div>`,
-  );
-}
-async function joinNow(id, other) {
-  try {
-    await cloud.join(id, other);
-  } catch (e) {
-    return toast(e.message);
-  }
-  if (selected === other) selected = id;
-  closeModal();
-  render();
-  toast("Cadastros unidos.");
-}
 function detailsContent(l) {
   const m = memory(l),
     wanted = prop(m.propertyId),
     suggestions = selectMatches(l).slice(0, 3);
   return `<div class="detailhead">${head("Ficha do cliente", btnIcon("edit", "editLead:" + l.id, "Editar ficha"))}
-  ${twinCard(l)}${stageMenu(l)}${facts([
+  ${stageMenu(l)}${facts([
     ["Objetivo", l.intent],
     ["Finalidade", m.purpose],
     ["Orçamento", l.budget && money(l.budget)],
@@ -1787,12 +1746,10 @@ const routeHint = (l, ch) =>
 async function deliver(l, text, ch) {
   const way = route(l, ch);
   if (way === "api") {
-    await cloud.send(l, text, ch);
-    if (ch === l.chatChannel) {
-      l.ai = false;
-      l.handoff = false;
-      l.chatStatus = "humano";
-    }
+    await cloud.send(l, text);
+    l.ai = false;
+    l.handoff = false;
+    l.chatStatus = "humano";
     return;
   }
   if (way === "app") window.open(waLink(l.phone, text), "_blank", "noopener");
@@ -2439,7 +2396,7 @@ function robotLessons() {
     on = d?.licoes.filter((x) => x.ativa) || [],
     off = d?.licoes.filter((x) => !x.ativa) || [],
     missing = d?.analises.filter((a) => a.faltou?.length) || [],
-    who = (a) => state.leads.find((l) => a.contato_id && l.contactIds?.includes(a.contato_id)),
+    who = (a) => state.leads.find((l) => a.contato_id && l.contactId === a.contato_id),
     item = (x) =>
       `<div class="lesson"><p>${esc(x.texto)}</p>${x.motivo ? `<p class="sub">${esc(x.motivo)}</p>` : ""}${button(x.ativa ? "Não usar" : "Voltar a usar", `lessonSet:${x.id}:${x.ativa ? "off" : "on"}`)}</div>`;
   return `<section class="card panel">${head("O que ele aprendeu", on.length ? pill(on.length === 1 ? "1 lição" : on.length + " lições", "green") : "")}
@@ -2997,16 +2954,6 @@ function doAction(action) {
       save();
       if (waiting) cloud.setBot(l, false).catch((e) => toast(e.message));
       toast("Conversa resolvida. Volta a ficar pendente se o cliente escrever.");
-      break;
-    }
-    case "askJoin":
-      return askJoin(id, extra);
-    case "joinNow":
-      return joinNow(id, extra);
-    case "notSame": {
-      const l = lead(id);
-      l.notSame = [...(l.notSame || []), extra];
-      save();
       break;
     }
     case "toggleLeadAI":
