@@ -68,6 +68,8 @@ const p = {
   demo: false,
 };
 assert(!isCurrent(p));
+assert(isCurrent({ ...p, code: "112" })); // catálogo próprio não vence sozinho
+assert(!isCurrent({ ...p, code: "112", status: "Reservado" }));
 p.checkedAt = nowDate();
 assert(isCurrent(p));
 console.log("Validade de anúncios checada");

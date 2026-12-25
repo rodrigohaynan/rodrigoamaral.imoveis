@@ -434,7 +434,8 @@ function setupState() {
 }
 function isCurrent(p) {
   if (!p) return false;
-  if (!p.sourceId) return p.status === "Disponível";
+  // Com código, está no catálogo do corretor: vale o status que ele definiu, como no site e no robô
+  if (!p.sourceId || p.code) return p.status === "Disponível";
   if (!p.checkedAt || p.status !== "Disponível") return false;
   let age = (new Date(today() + "T12:00:00") - new Date(p.checkedAt + "T12:00:00")) / 86400000;
   return age >= 0 && age <= 7 && sourceById(p.sourceId)?.enabled;
