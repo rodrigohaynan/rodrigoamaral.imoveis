@@ -951,7 +951,8 @@ function go(p) {
   render();
   window.scrollTo(0, 0);
   if (real && p === "lia") loadBot();
-  if (real && p === "integrations") loadAds();
+  if (real && p === "integrations") loadAds(), loadGoogle();
+  if (real && p === "calendar" && !GCAL.info) loadGoogle();
 }
 function openThread(id, asClient = false) {
   closeModal();
@@ -1503,7 +1504,7 @@ function calendar() {
           "calendar",
         )
   }
-  </section>${blocksPanel()}${hint("Abra uma visita para alterar o horário, confirmar ou criar uma cópia no Google Agenda. Mudanças posteriores ficam na agenda interna.", "calendar")}`
+  </section>${blocksPanel()}${hint("Abra uma visita para alterar o horário ou confirmar. Com o Google Agenda ligado em Integrações, ela vai para lá sozinha.", "calendar")}`
   );
 }
 function visit(id) {
@@ -1523,7 +1524,7 @@ function visit(id) {
         ["Local", [p?.neighborhood, p?.city].filter(Boolean).join(", ")],
       ],
     )}
-  ${!cancel && !done ? `<div class="actions">${button("Conversa", "open:" + l.id, false, "messages")}${sourceLink(googleLink(a), "Copiar para Google Agenda ↗")}${soon ? button("Escrever confirmação", "askVisit:" + id, false, "send") : ""}</div>` : ""}<div class="formactions">${cancel || done ? "" : button("Cancelar visita", "cancelVisit:" + id)}${button(cancel || done ? "Reagendar" : "Alterar", "reschedule:" + id, false, "edit")}${cancel || done ? "" : button(a.status === "Confirmada" ? "Concluir visita" : "Confirmar visita", "confirmVisit:" + id, true, "check")}</div>`,
+  ${!cancel && !done ? `<div class="actions">${button("Conversa", "open:" + l.id, false, "messages")}${GCAL.info?.conta ? "" : sourceLink(googleLink(a), "Copiar para Google Agenda ↗")}${soon ? button("Escrever confirmação", "askVisit:" + id, false, "send") : ""}</div>` : ""}<div class="formactions">${cancel || done ? "" : button("Cancelar visita", "cancelVisit:" + id)}${button(cancel || done ? "Reagendar" : "Alterar", "reschedule:" + id, false, "edit")}${cancel || done ? "" : button(a.status === "Confirmada" ? "Concluir visita" : "Confirmar visita", "confirmVisit:" + id, true, "check")}</div>`,
   );
 }
 function newAppointment(leadId, propertyId, id) {
@@ -1885,7 +1886,7 @@ function integrations() {
       `<div class="two"><article class="card panel provider"><div class="section-head">${chanIcon("whatsapp")}${pill(connected ? "Conectado" : "Pendente", connected ? "green" : "amber")}</div><h2>WhatsApp</h2><p>${connected ? `Robô no número ${esc(connected.numero_exibicao || connected.nome || "cadastrado")}. As conversas chegam aqui sozinhas.` : "Conecte o número em Ajustes, no Cotidiana Atende. Até lá, as respostas abrem no seu WhatsApp com o texto pronto."}</p><div class="actions">${sourceLink(ATENDE, "Abrir Cotidiana Atende ↗")}</div></article>
   ${instaCard()}
   ${adsCard()}
-  <article class="card panel provider"><div class="section-head">${icon("calendar")}${pill("Cópia manual")}</div><h2>Google Agenda</h2><p>Em cada visita, use “Copiar para Google Agenda”. Mudanças feitas lá não voltam para o CRM.</p></article>
+  ${googleCard()}
   <article class="card panel provider"><div class="section-head">${chanIcon("facebook")}${pill("Registro manual")}</div><h2>Facebook e e-mail</h2><p>Use “Registrar contato” e cole a mensagem do cliente. O CRM preenche a ficha com cidade, valor, quartos e tipo.</p><div class="actions">${button("Registrar contato", "newIncoming", false, "messages")}</div></article></div>`
     );
   return (
@@ -1971,6 +1972,53 @@ function adLaunch(a, sent = false) {
       loadAds();
     },
   );
+}
+// Google Agenda: as visitas vão sozinhas. A chave fica no Supabase; aqui só o e-mail da agenda
+const GCAL = { info: null, error: "", mail: "", busy: false, loading: false };
+async function loadGoogle() {
+  if (GCAL.loading) return;
+  GCAL.loading = true;
+  try {
+    GCAL.info = await cloud.calendar("situacao");
+    GCAL.error = "";
+  } catch (e) {
+    GCAL.error = e.message;
+  }
+  GCAL.loading = false;
+  if (page === "integrations") refresh();
+}
+function googleCard() {
+  const d = GCAL.info,
+    c = d?.conta,
+    top = (label, cls) =>
+      `<article class="card panel provider"><div class="section-head">${icon("calendar")}${pill(label, cls)}</div><h2>Google Agenda</h2>`;
+  if (!d)
+    return `${top(GCAL.error ? "Sem resposta" : "Carregando", GCAL.error ? "red" : "")}<p>${esc(GCAL.error || "Consultando...")}</p>${GCAL.error ? `<div class="actions">${button("Tentar de novo", "gcalReload")}</div>` : ""}</article>`;
+  if (c)
+    return `${top(c.erro ? "Com problema" : "Conectado", c.erro ? "red" : "green")}<p>As visitas vão sozinhas para a agenda de ${esc(c.calendario)}, também quando mudam ou são canceladas. O que você alterar no Google não volta para o CRM.</p>${c.erro ? `<p class="sub" role="alert">${esc(c.erro)}</p>` : ""}<div class="actions">${button("Enviar agora", "gcalSync")}${button("Desconectar", "gcalOff")}</div></article>`;
+  return `${top("Pendente", "amber")}<p>Ligue uma vez e as visitas passam a aparecer sozinhas no seu Google Agenda.</p>${
+    d.email
+      ? `<ol class="steps"><li>Copie este e-mail: <b class="breakall">${esc(d.email)}</b> ${button("Copiar e-mail", "gcalCopy")}</li><li>${sourceLink("https://calendar.google.com/calendar/u/0/r/settings", "Abra as configurações da agenda ↗")}, toque no nome da sua agenda e em <b>Compartilhar com pessoas específicas</b>. Adicione o e-mail com a permissão <b>Fazer alterações nos eventos</b></li><li>Escreva abaixo o seu e-mail do Google</li></ol>
+  <form id="gcalForm"><div class="field"><label for="gcalMail">Seu e-mail do Google</label><input id="gcalMail" type="email" autocomplete="email" required value="${esc(GCAL.mail)}"></div><p class="sub" role="alert">${esc(GCAL.error)}</p><div class="formactions"><button class="btn primary" type="submit" ${GCAL.busy ? "disabled" : ""}>${GCAL.busy ? "Conectando..." : "Conectar"}</button></div></form>`
+      : `<ol class="steps"><li>${sourceLink("https://console.cloud.google.com/projectcreate", "Crie um projeto no Google Cloud ↗")}</li><li>${sourceLink("https://console.cloud.google.com/apis/library/calendar-json.googleapis.com", "Ative a API do Google Agenda ↗")}</li><li>${sourceLink("https://console.cloud.google.com/iam-admin/serviceaccounts", "Crie uma conta de serviço ↗")} e, nela, uma chave do tipo JSON</li><li>${sourceLink(SECRETS, "Cole no Supabase ↗")} o conteúdo inteiro do arquivo, com o nome <b>GOOGLE_AGENDA_CHAVE</b></li></ol><div class="actions">${button("Já colei", "gcalReload", true)}</div>`
+  }</article>`;
+}
+async function connectGoogle(e) {
+  e.preventDefault();
+  const calendario = GCAL.mail.trim();
+  if (!calendario || GCAL.busy) return;
+  GCAL.busy = true;
+  GCAL.error = "";
+  refresh();
+  try {
+    const x = await cloud.calendar("conectar", { calendario });
+    toast(x.erro || "Google Agenda ligado. As visitas já foram.");
+    await loadGoogle();
+  } catch (error) {
+    GCAL.error = error.message;
+  }
+  GCAL.busy = false;
+  refresh();
 }
 function adsCard() {
   const c = ADS.info?.conta,
@@ -2556,6 +2604,7 @@ function render() {
   }
   if ($("#instaForm")) $("#instaForm").onsubmit = connectInsta;
   if ($("#adsForm")) $("#adsForm").onsubmit = connectAds;
+  if ($("#gcalForm")) $("#gcalForm").onsubmit = connectGoogle;
   if ($("#adsAuto"))
     $("#adsAuto").onchange = async (e) => {
       const on = e.target.checked;
@@ -2710,6 +2759,28 @@ function doAction(action) {
           bot.learning = false;
           if (page === "lia") refresh();
         });
+    case "gcalReload":
+      GCAL.info = null;
+      GCAL.error = "";
+      refresh();
+      return loadGoogle();
+    case "gcalCopy":
+      return navigator.clipboard
+        .writeText(GCAL.info.email)
+        .then(() => toast("E-mail copiado."))
+        .catch(() => toast("Segure o dedo no e-mail para copiar."));
+    case "gcalSync":
+      return cloud
+        .calendar("sincronizar")
+        .then((x) => toast(x.erro || "Visitas enviadas ao Google Agenda."))
+        .then(loadGoogle)
+        .catch((e) => toast(e.message));
+    case "gcalOff":
+      return cloud
+        .calendar("desconectar")
+        .then(() => toast("Google Agenda desligado. O que já foi enviado continua lá."))
+        .then(loadGoogle)
+        .catch((e) => toast(e.message));
     case "adsAudit":
       toast("Auditando os anúncios...");
       return cloud
@@ -3090,6 +3161,7 @@ document.addEventListener("input", (e) => {
   if (key === "metaToken") return (bot.token = val);
   if (key === "igToken") return (bot.igToken = val);
   if (key === "adsToken") return (ADS.token = val);
+  if (key === "gcalMail") return (GCAL.mail = val);
   if (key === "botText") return (bot.text = val);
   if (key.startsWith("bot-")) {
     const name = { nome: "nome", limite: "limite_diario", conhecimento: "conhecimento" }[key.slice(4)];

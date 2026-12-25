@@ -3803,3 +3803,7 @@ body:has(dialog[open]) {
 .lessons p {
   margin: 10px 0 0;
 }
+
+.breakall {
+  overflow-wrap: anywhere;
+}

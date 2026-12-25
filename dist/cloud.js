@@ -652,6 +652,13 @@ const ads = (acao, extra = {}) =>
     { body: { acao, empresa_id: company.id, ...extra } },
     "Não consegui falar com a Meta. Confira a internet e veja no Gerenciador se o anúncio chegou antes de repetir.",
   );
+// Visitas no Google Agenda: função agenda-google
+const calendar = (acao, extra = {}) =>
+  call(
+    "agenda-google",
+    { body: { acao, empresa_id: company.id, ...extra } },
+    "Não consegui falar com o Google Agenda. Confira a internet.",
+  );
 // Atendente com IA: função robo-ia
 const robot = (acao, extra = {}) =>
   call(
@@ -831,6 +838,7 @@ async function start() {
 }
 
 export default {
+  calendar,
   configured,
   connect,
   signIn,
