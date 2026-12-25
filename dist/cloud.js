@@ -116,7 +116,16 @@ const messageFrom = (channel) => (m) => ({
   media: m.midia ? m.tipo : "",
   failed: m.status === "falhou" ? m.erro || "Não entregue" : "",
   delivery: m.direcao === "saida" ? m.status : "",
+  wamid: m.wa_message_id || "",
+  ...(m.tipo === "reaction" && { reactsTo: m.reage_a || "", emoji: m.reacao || "" }),
 });
+// Reação (curtida) não é mensagem: aparece grudada no balão, como no WhatsApp. Emoji vazio = reação retirada
+function foldReactions(list) {
+  const byWamid = new Map(list.filter((m) => m.wamid && !("reactsTo" in m)).map((m) => [m.wamid, m]));
+  for (const r of list)
+    if ("reactsTo" in r && byWamid.has(r.reactsTo)) byWamid.get(r.reactsTo).reaction = r.emoji;
+  return list.filter((m) => !("reactsTo" in m));
+}
 function propertyRow(p) {
   return {
     id: p.id,
@@ -258,7 +267,8 @@ async function all(build) {
   }
 }
 const from = (table, columns = "*") => sb.from(table).select(columns).eq("empresa_id", company.id);
-const MSG = "id,conversa_id,direcao,autor,tipo,texto,status,erro,criado_em,midia:conteudo->>midia_id";
+const MSG =
+  "id,conversa_id,direcao,autor,tipo,texto,status,erro,criado_em,midia:conteudo->>midia_id,wa_message_id,reacao:conteudo->reaction->>emoji,reage_a:conteudo->reaction->>message_id";
 
 // Atualiza os objetos existentes em vez de trocá-los: um formulário aberto continua válido.
 function merge(list, fresh, rowOf) {
@@ -395,7 +405,7 @@ async function load() {
           channel: l.chatChannel,
           preview: true,
         });
-      l.messages = sortMessages([...l.messages, ...older, ...msgs]);
+      l.messages = foldReactions(sortMessages([...l.messages, ...older, ...msgs]));
       const lastNote = l.messages.filter((m) => m.note).at(-1)?.at;
       l.updated = Date.parse(
         [chat.ultima_mensagem_em || chat.criado_em, lastNote || ""].sort().at(-1),
@@ -599,10 +609,10 @@ async function openThread(l) {
   if (!data) return;
   const ids = new Set(data.map((m) => m.id));
   const before = l.messages.length;
-  l.messages = sortMessages([
+  l.messages = foldReactions(sortMessages([
     ...l.messages.filter((m) => !m.preview && !ids.has(m.id)),
     ...data.map((m) => messageFrom(chats.find((c) => c.id === m.conversa_id)?.channel || "whatsapp")(m)),
-  ]);
+  ]));
   if (l.messages.length !== before) notify("data");
 }
 async function media(id) {
@@ -912,4 +922,4 @@ export default {
     return dirty.size;
   },
 };
-export { financeOf, phoneKey, formatPhone, propertyFrom, clientFrom, fillFromBot };
+export { foldReactions, financeOf, phoneKey, formatPhone, propertyFrom, clientFrom, fillFromBot };

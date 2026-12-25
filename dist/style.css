@@ -3808,3 +3808,4 @@ body:has(dialog[open]) {
   overflow-wrap: anywhere;
 }
 .twin{margin-bottom:12px}.twin p:last-child{display:flex;flex-wrap:wrap;gap:6px 18px}
+.bubble:has(>.reaction){position:relative;margin-bottom:16px}.reaction{position:absolute;left:10px;bottom:-13px;padding:2px 7px;border-radius:999px;background:#fff;box-shadow:0 1px 4px rgb(6 20 35/.25);font-size:14px;line-height:1.3}

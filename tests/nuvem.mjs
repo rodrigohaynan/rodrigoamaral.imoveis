@@ -52,3 +52,15 @@ console.log("Imóvel pausado no Cotidiana Atende sai das sugestões do CRM");
   );
   console.log("Dados da simulação: vale o mais recente, e campo apagado não volta");
 }
+{
+  const { foldReactions } = await import("../dist/cloud.js");
+  const lista = foldReactions([
+    { from: "lia", text: "Confirmado", wamid: "w1" },
+    { from: "client", text: "Mensagem", wamid: "w2", reactsTo: "w1", emoji: "❤️" },
+    { from: "client", text: "Mensagem", wamid: "w3", reactsTo: "antiga", emoji: "👍" },
+  ]);
+  assert.equal(lista.length, 1); // não vira mensagem nem deixa a conversa pendente
+  assert.equal(lista[0].reaction, "❤️");
+  assert.equal(foldReactions([...lista, { reactsTo: "w1", emoji: "" }])[0].reaction, "");
+  console.log("Reação aparece no balão, não como mensagem");
+}
