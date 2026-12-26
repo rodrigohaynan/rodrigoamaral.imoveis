@@ -302,7 +302,12 @@ export function paginaDoCatalogo(lista, origem) {
       ["og:title", titulo],
       ["og:description", "Veja fotos, preços e marque uma visita com Rodrigo Amaral."],
       ["og:url", origem + "/"],
-      ["og:image", https(todos.find((o) => https(o.capa))?.capa) || `${origem}/assets/compartilhar.jpg`],
+      // Link do site: arte com a logomarca. A foto do imóvel fica para o link de cada imóvel
+      ["og:image", `${origem}/assets/site.jpg`],
+      ["og:image:type", "image/jpeg"],
+      ["og:image:width", "1200"],
+      ["og:image:height", "630"],
+      ["og:image:alt", "Rodrigo Amaral, corretor de imóveis em Campo Grande"],
       ["twitter:card", "summary_large_image", "name"],
     ]),
     barra: `<a class="botao cheio" href="${esc(procuro)}" rel="noopener">${icone("zap")}WhatsApp</a><a class="botao" href="${insta}" rel="noopener">Instagram</a>`,
@@ -374,7 +379,7 @@ export function paginaDoImovel(i, origem, catalogo = null) {
     ["og:title", i.titulo],
     ["og:description", resumo],
     ["og:url", link],
-    ["og:image", fotos[0] || `${origem}/assets/compartilhar.jpg`],
+    ["og:image", fotos[0] || `${origem}/assets/site.jpg`],
     ["og:image:alt", i.titulo],
     ["twitter:card", "summary_large_image", "name"],
   ]);
