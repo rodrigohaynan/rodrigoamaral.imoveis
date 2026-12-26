@@ -2295,6 +2295,7 @@ const botConfig = () => ({
   corretor: "Rodrigo Amaral",
   conhecimento: "",
   limite_diario: 300,
+  retomar: true,
   ...(cloud.company.config?.ia || {}),
   ...(bot.draft || {}),
 });
@@ -2422,6 +2423,7 @@ function robotTest() {
 function robotForm() {
   const c = botConfig();
   return `<section class="card panel">${head("Como ele atende")}<div class="option"><div><h3>Responder com inteligência artificial</h3><p>Desligado, o robô volta ao roteiro de botões.</p></div><button role="switch" aria-checked="${c.ativo}" aria-label="Responder com inteligência artificial" class="switch" data-action="botToggle"></button></div>
+  <div class="option"><div><h3>Retomar conversas paradas</h3><p>Se o cliente parar de responder, o robô escreve uma vez antes de completar 24 horas, das 8h às 19h30. Depois disso, a Meta não deixa mais ele chamar. Não vale para conversa que você assumiu nem para quem já tem visita marcada.</p></div><button role="switch" aria-checked="${c.retomar}" aria-label="Retomar conversas paradas" class="switch" data-action="botRetomar"></button></div>
   <form id="botForm"><div class="form-grid"><div class="field"><label for="bot-nome">Nome da assistente</label><input id="bot-nome" maxlength="30" value="${esc(c.nome)}"></div><div class="field"><label for="bot-limite">Máximo de respostas por dia</label><input id="bot-limite" type="number" min="10" max="2000" value="${esc(String(c.limite_diario))}"></div>
   <div class="field full"><label for="bot-conhecimento">O que ele precisa saber</label><textarea id="bot-conhecimento" rows="9" maxlength="6000" placeholder="${esc("Bairros e cidades em que você atende\nHorário de atendimento\nDocumentos para alugar e para financiar\nBancos com que trabalha\nSe aceita troca, pets ou fiador")}">${esc(c.conhecimento)}</textarea><small class="sub">Preço, fotos e características ele já lê no seu catálogo.</small></div></div>
   <div class="formactions"><button class="btn primary" type="submit" ${bot.busy ? "disabled" : ""}>Salvar</button></div></form></section>`;
@@ -2765,6 +2767,10 @@ function doAction(action) {
       break;
     case "botToggle":
       bot.draft = { ...bot.draft, ativo: !botConfig().ativo };
+      render();
+      return saveBot();
+    case "botRetomar":
+      bot.draft = { ...bot.draft, retomar: !botConfig().retomar };
       render();
       return saveBot();
     case "botInsta":
