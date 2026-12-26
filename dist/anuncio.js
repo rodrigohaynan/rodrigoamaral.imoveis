@@ -4,7 +4,7 @@ import { money, propertyLink } from "./core.js";
 export const CORRETOR = {
   nome: "Rodrigo Amaral",
   creci: "CRECI-MS 6256",
-  fone: "(67) 99313-1112",
+  fone: "(67) 98103-7629",
 };
 export const FORMATOS = {
   feed: { w: 1080, h: 1350, topo: 56, base: 56, nome: "Feed" },

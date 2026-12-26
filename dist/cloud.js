@@ -311,6 +311,8 @@ async function load() {
     ]);
   for (const r of [recentMsgs, config, numbers]) if (r.error) throw r.error;
   channel = numbers.data.find((c) => c.ativo && c.tipo !== "instagram") || null;
+  // A Meta mostra celular do Brasil sem o nono dígito
+  if (channel) channel.numero_exibicao = (channel.numero_exibicao || "").replace(/^\+55 (\d{2}) ([6-9]\d{3})-?(\d{4})$/, "+55 $1 9$2-$3");
   insta = numbers.data.find((c) => c.ativo && c.tipo === "instagram") || null;
   const instaContacts = new Map(
     contacts.filter((c) => isInsta(c.wa_id)).map((c) => [c.id, c.dados?.instagram || ""]),

@@ -1,7 +1,7 @@
 // HTML da parte pública: catálogo e página do imóvel. Funciona sem JavaScript;
 // dist/imovel.js acrescenta a galeria e dist/catalogo.js, a busca.
 export const EMPRESA = "380e70d8-bdaa-489f-9d38-3af0bcc00c25";
-const CORRETOR = { nome: "Rodrigo Amaral", creci: "CRECI-MS 6256", whatsapp: "5567993131112", instagram: "rodrigoamaral.imoveis" };
+const CORRETOR = { nome: "Rodrigo Amaral", creci: "CRECI-MS 6256", whatsapp: "5567981037629", instagram: "rodrigoamaral.imoveis" };
 
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -286,8 +286,8 @@ export function paginaDoCatalogo(lista, origem) {
   const oque = { comprar: "à venda", alugar: "para alugar", temporada: "para temporada" };
   const titulo = `Imóveis ${modos.length ? modos.map(([k]) => oque[k]).join(" e ").replace(/ e (?=.* e )/, ", ") : "com Rodrigo Amaral"}${onde}`;
   const resumo = `${titulo}, com ${CORRETOR.nome}, corretor de imóveis ${CORRETOR.creci}. Veja fotos, preços e marque uma visita.`;
-  const procuro = zap("Olá, Rodrigo! Não achei no site o imóvel que procuro. Estou procurando: ");
-  const anunciar = zap("Olá, Rodrigo! Quero vender ou alugar o meu imóvel.");
+  const procuro = zap("Olá! Não achei no site o imóvel que procuro. Estou procurando: ");
+  const anunciar = zap("Olá! Quero vender ou alugar o meu imóvel.");
   const insta = `https://ig.me/m/${CORRETOR.instagram}`;
   return moldura({
     titulo: `${titulo} | Rodrigo Amaral`,
@@ -385,9 +385,9 @@ export function paginaDoImovel(i, origem, catalogo = null) {
   ]);
 
   const ref = `imóvel cód. ${i.codigo}`;
-  const falar = zap(`Olá, Rodrigo! Quero saber mais sobre o ${ref}: ${link}`);
-  const visitar = zap(`Olá, Rodrigo! Quero marcar uma visita ao ${ref}: ${link}`);
-  const simular = zap(`Olá, Rodrigo! Quero uma simulação de financiamento do ${ref}: ${link}`);
+  const falar = zap(`Olá! Quero saber mais sobre o ${ref}: ${link}`);
+  const visitar = zap(`Olá! Quero marcar uma visita ao ${ref}: ${link}`);
+  const simular = zap(`Olá! Quero uma simulação de financiamento do ${ref}: ${link}`);
   const bt = (href, ic, texto, cheio) => `<a class="botao${cheio ? " cheio" : ""}" href="${esc(href)}" rel="noopener">${ic ? icone(ic) : ""}${texto}</a>`;
   const maps = encodeURIComponent([bairro, i.uf || (/^campo grande$/i.test(i.cidade || "") ? "MS" : ""), "Brasil"].filter(Boolean).join(", "));
   const outros = (Array.isArray(i.outros) ? i.outros : []).filter((o) => https(o.capa));
@@ -427,7 +427,7 @@ ${RODAPE("Preço e disponibilidade podem mudar. Confirme com o Rodrigo.")}`,
 
 export function semImovel({ codigo = "", catalogo = null, falha = false } = {}) {
   const outros = (catalogo || []).filter((o) => https(o.capa)).slice(0, 4);
-  const falar = zap(`Olá, Rodrigo! Procuro um imóvel${codigo ? ` e abri o link do cód. ${codigo}` : ""}.`);
+  const falar = zap(`Olá! Procuro um imóvel${codigo ? ` e abri o link do cód. ${codigo}` : ""}.`);
   return moldura({
     titulo: "Imóvel | Rodrigo Amaral",
     catalogo: !!catalogo,

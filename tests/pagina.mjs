@@ -57,6 +57,7 @@ assert.equal(status, 200);
 for (const t of ["Imóveis à venda e para alugar em Campo Grande</h1>", "2 imóveis disponíveis", 'href="/imovel/112"', "&lt;b&gt;boa", "santa emilia", "Peça as fotos", 'href="/painel" rel="nofollow">Área do corretor'])
   assert(html.includes(t), t);
 assert(!/<b>boa|javascript:|imovon/.test(html));
+assert(html.includes("wa.me/5567981037629") && !html.includes("993131112")); // cliente fala com o número do robô
 assert(/og:image" content="https:\/\/[^"]+\/assets\/site\.jpg"/.test(html)); // logomarca, não a foto de um imóvel
 assert.equal(h.get("x-robots-tag"), "all");
 assert.equal((await ver("https://x.netlify.app/"))[2].get("x-robots-tag"), "noindex, nofollow"); // o Google só mostra o domínio próprio
