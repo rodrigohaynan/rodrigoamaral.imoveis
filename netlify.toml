@@ -13,27 +13,5 @@
   path = "/imovel/*"
   function = "site"
 
-# O CRM com login abre em /painel: scripts/config.mjs copia dist/index.html para dist/painel.html
-[[headers]]
-  for = "/painel"
-  [headers.values]
-    X-Robots-Tag = "noindex, nofollow"
-
-[[headers]]
-  for = "/index.html"
-  [headers.values]
-    X-Robots-Tag = "noindex, nofollow"
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "no-referrer"
-    Permissions-Policy = "geolocation=(self), camera=(), microphone=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src blob:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org https://viacep.com.br; frame-src https://www.google.com; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
-
-# Os arquivos não têm versão no nome: o navegador confere sempre se há um novo.
-[[headers]]
-  for = "/*.js"
-  [headers.values]
-    Cache-Control = "public, max-age=0, must-revalidate"
+# O CRM com login abre em /painel: scripts/config.mjs copia dist/index.html para dist/painel.html.
+# As regras de segurança ficam em dist/_headers.
