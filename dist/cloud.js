@@ -148,6 +148,7 @@ function propertyRow(p) {
       intent: p.intent,
       status: p.status,
       baths: p.baths || 0,
+      address: p.address || "",
       sourceId: p.sourceId || "",
       checkedAt: p.checkedAt || "",
       priceHistory: p.priceHistory || [],
@@ -183,6 +184,7 @@ function propertyFrom(r) {
             ? c.status
             : "Indisponível",
     baths: c.baths || 0,
+    address: c.address || "",
     sourceId: c.sourceId || "",
     checkedAt: c.checkedAt || "",
     priceHistory: c.priceHistory || [],

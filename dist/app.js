@@ -245,6 +245,7 @@ function editProperty(id, sourceId = "", draft = null) {
         ) +
         field("Cidade", "city", p.city, "text", "required") +
         field("Bairro", "neighborhood", p.neighborhood) +
+        field("Endereço (não aparece no site; o robô passa a quem pedir)", "address", p.address, "text", "maxlength=160 autocomplete=off", true) +
         field("Quartos", "beds", p.beds, "number", "min=0 max=30") +
         field("Banheiros", "baths", p.baths, "number", "min=0 max=30") +
         field("Área (m²)", "area", p.area, "number", "min=0 step=1") +
@@ -273,6 +274,7 @@ function editProperty(id, sourceId = "", draft = null) {
         ...f,
         url,
         title: f.title.trim(),
+        address: (f.address || "").trim(),
         price: +f.price,
         beds: +f.beds,
         baths: +f.baths,
@@ -1171,6 +1173,7 @@ function propertyInfo(id) {
         ["Modalidade", p.intent === "Comprar" ? "Venda" : p.intent],
         ["Cidade", p.city],
         ["Bairro", p.neighborhood],
+        ["Endereço", p.address],
         ["Observações", p.notes],
         ["Origem", sourceById(p.sourceId)?.name || "Catálogo interno"],
         ["Conferência", p.checkedAt && displayDate(p.checkedAt)],
