@@ -75,3 +75,14 @@ c.setSite("https://site.app/");
 assert(c.listingText(p).endsWith(" https://site.app/imovel/A%201"));
 assert(!/https?:/.test(c.listingText({ ...p, status: "Vendido" })));
 console.log("Cliente recebe a página do imóvel, nunca o anúncio de origem");
+{
+  // Ficha completa: aparece no site, vale mais que a descrição e não expõe endereço sem autorização
+  lista = null;
+  banco = () => Response.json({ ...imovel, detalhes: { suites: 2, condoFee: 350, iptu: 1200, financing: "Sim", features: ["Quintal", "Poço artesiano"], condoName: "<b>Sol" }, ponto: { lat: -20.53, lng: -54.615, exato: false } });
+  let [, h1] = await ver("/imovel/112");
+  for (const t of ["<b>2</b><span>suítes<", "R$ 350 por mês", "Aceita financiamento", "Poço artesiano", "&lt;b&gt;Sol", "q=-20.53%2C-54.615&amp;z=15", "região aproximada"]) assert(h1.includes(t), t);
+  assert.equal(h1.match(/<span>Quintal/g).length, 1);
+  banco = () => Response.json({ ...imovel, endereco: "Rua A, 1", ponto: { lat: -20.5, lng: -54.6, exato: true } });
+  [, h1] = await ver("/imovel/112");
+  assert(h1.includes("Rua A, 1") && h1.includes("z=17") && !h1.includes("aproximada"));
+}

@@ -119,6 +119,16 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'modalidade', coalesce(nullif(i.crm->>'intent', ''), case i.finalidade when 'venda' then 'Comprar' else 'Locação anual' end),
     'bairro', i.bairro, 'cidade', i.cidade, 'uf', i.uf, 'valor', i.valor,
     'quartos', i.quartos, 'banheiros', i.crm->'baths', 'area', i.area_m2, 'descricao', i.descricao,
+    -- ficha completa: só estes campos saem. Proprietário, valor mínimo, documentação e endereço ficam de fora
+    'detalhes', coalesce((select jsonb_object_agg(d.key, d.value) from jsonb_each(case when jsonb_typeof(i.crm->'details') = 'object' then i.crm->'details' else '{}' end) d
+      where d.key in ('suites', 'lavabos', 'parking', 'parkingCovered', 'landArea', 'front', 'floor', 'yearBuilt', 'condition', 'furnished', 'sun', 'condoFee', 'iptu',
+        'financing', 'mcmv', 'fgts', 'trade', 'pets', 'availableFrom', 'guarantee', 'condoName', 'reference', 'features')), '{}'::jsonb),
+    'endereco', case when i.crm->'details'->>'showAddress' = 'true' then nullif(i.crm->>'address', '') end,
+    -- sem autorização para mostrar o endereço, o ponto é arredondado para cerca de 500 m
+    'ponto', case when i.crm->'details'->>'lat' ~ '^-?[0-9.]+$' and i.crm->'details'->>'lng' ~ '^-?[0-9.]+$' then
+      case when i.crm->'details'->>'showAddress' = 'true'
+        then jsonb_build_object('lat', (i.crm->'details'->>'lat')::numeric, 'lng', (i.crm->'details'->>'lng')::numeric, 'exato', true)
+        else jsonb_build_object('lat', round((i.crm->'details'->>'lat')::numeric * 200) / 200, 'lng', round((i.crm->'details'->>'lng')::numeric * 200) / 200, 'exato', false) end end,
     'capa', i.foto_url, 'fotos', coalesce(i.crm->'photos', '[]'::jsonb),
     -- até 4 outros disponíveis: mesma modalidade primeiro, depois o preço mais próximo
     'outros', coalesce((

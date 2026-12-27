@@ -30,6 +30,8 @@ assert.deepEqual(dados, {
   beds: 3,
   baths: 6,
   area: 273,
+  uf: "MS",
+  details: { suites: 3, parking: 6, landArea: 480, features: ["Piscina"] },
 });
 assert(/3 suítes/.test(notes) && /Terreno 480 m²/.test(notes));
 assert(!/99999-1234|12345|@/.test(notes)); // contato de quem anunciou não vai para o cliente

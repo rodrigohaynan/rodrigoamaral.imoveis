@@ -87,6 +87,38 @@ export function lerDescricao(texto, temPreco) {
   return r;
 }
 
+/** O que o corretor preencheu na ficha vale mais que o lido na descrição. */
+function aplicarFicha(d, f) {
+  if (Number(f.suites)) d.suites = Number(f.suites);
+  if (Number(f.parking)) d.vagas = Number(f.parking);
+  if (Number(f.landArea)) d.areaTotal = Number(f.landArea);
+  for (const [k, selo] of [["financing", "Aceita financiamento"], ["mcmv", "Minha Casa Minha Vida"], ["fgts", "Aceita FGTS"], ["trade", "Aceita permuta"], ["pets", "Aceita pets"]]) {
+    if (f[k]) d.selos = d.selos.filter((s) => s !== selo);
+    if (f[k] === "Sim") d.selos.push(selo);
+  }
+  if (/mobiliado$/i.test(f.furnished || "")) d.selos = [...d.selos.filter((s) => !/mobiliad/i.test(s)), f.furnished];
+  const dito = semAcento(d.destaques.join(" | "));
+  for (const c of Array.isArray(f.features) ? f.features : []) if (!dito.includes(semAcento(c))) d.destaques.push(String(c));
+}
+function quadroDeDetalhes(f) {
+  const n = (v, antes = "", depois = "") => (Number(v) > 0 ? antes + numero(v) + depois : "");
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(f.availableFrom || "") ? f.availableFrom.split("-").reverse().join("/") : "";
+  return [
+    ["Residencial", f.condoName],
+    ["Condomínio", n(f.condoFee, "R$ ", " por mês")],
+    ["IPTU", n(f.iptu, "R$ ", " por ano")],
+    ["Andar", f.floor],
+    ["Lavabos", n(f.lavabos)],
+    ["Vagas cobertas", n(f.parkingCovered)],
+    ["Frente do terreno", n(f.front, "", " m")],
+    ["Estado", f.condition],
+    ["Ano de construção", Number(f.yearBuilt) > 1800 ? String(f.yearBuilt) : ""],
+    ["Posição solar", f.sun],
+    ["Garantias", f.guarantee],
+    ["Disponível a partir de", data],
+  ].filter(([, v]) => v);
+}
+
 const CSS = `@font-face{font-family:Inter;src:url(/assets/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{--marinho:#061424;--tinta:#122138;--aco:#56657a;--linha:#d5dce5;--lima:#c1e654;--mata:#1f5f2d;--papel:#f4f6fa}
 *{box-sizing:border-box;margin:0}
@@ -136,6 +168,7 @@ h2{font-size:22px;line-height:1.25;letter-spacing:-.035em;font-weight:700;margin
 .oferece{display:grid;gap:0 28px}
 .oferece li{display:flex;gap:11px;padding:9px 0;border-bottom:1px solid #e8ecf1}
 .oferece svg{width:19px;height:19px;color:var(--mata);margin-top:3px;stroke-width:2.4}
+.ficha{display:grid;gap:0 28px}.ficha div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid #e8ecf1}.ficha dt{color:var(--aco)}.ficha dd{font-weight:600;text-align:right}
 .prosa p{max-width:68ch;overflow-wrap:anywhere}.prosa p+p{margin-top:12px}
 .mapa{border:0;width:100%;height:280px;display:block;background:var(--papel);border-radius:3px}
 .nota{color:var(--aco);font-size:15px;margin-top:10px}
@@ -211,7 +244,7 @@ dialog .fotos{height:100%}dialog .fotos div{flex:0 0 100%;scroll-snap-align:star
 dialog .fotos img{width:100%;height:100%;object-fit:contain}
 .fechar{position:absolute;z-index:1;top:calc(12px + env(safe-area-inset-top));right:14px;min-height:44px;padding:0 18px;border:0;border-radius:99px;background:#fff;color:var(--tinta);font:inherit;font-weight:650;cursor:pointer}
 @media(hover:hover){.grade a:hover h2{text-decoration:underline}.botao:hover,.enviar:hover{border-color:var(--tinta)}.trilho a:hover p{text-decoration:underline}}
-@media(min-width:600px){.grade{grid-template-columns:repeat(2,minmax(0,1fr))}.pedir .faixa{grid-template-columns:1fr 1fr}.quadro:not(.duas){grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}.quadro .larga{grid-column:auto}.oferece{grid-template-columns:1fr 1fr}.mapa{height:340px}}
+@media(min-width:600px){.grade{grid-template-columns:repeat(2,minmax(0,1fr))}.pedir .faixa{grid-template-columns:1fr 1fr}.quadro:not(.duas){grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}.quadro .larga{grid-column:auto}.oferece,.ficha{grid-template-columns:1fr 1fr}.mapa{height:340px}}
 @media(min-width:960px){.grade{grid-template-columns:repeat(3,minmax(0,1fr))}.abre{padding-block:36px 8px}body{padding-bottom:0}.barra{display:none}
 .palco .faixa{display:grid;grid-template-columns:minmax(0,1fr) 214px;gap:10px;padding:0 20px 20px}
 .palco .faixa.sem{grid-template-columns:1fr}
@@ -349,6 +382,8 @@ export function paginaDoImovel(i, origem, catalogo = null) {
   const fotos = [...new Set([i.capa, ...(Array.isArray(i.fotos) ? i.fotos : [])].map(https))].filter(Boolean);
   const link = `${origem}/imovel/${encodeURIComponent(i.codigo)}`;
   const area = Number(i.area) || 0;
+  const f = i.detalhes && typeof i.detalhes === "object" ? i.detalhes : {};
+  aplicarFicha(d, f);
   const terreno = /terreno|rural/i.test(i.tipo || "");
   const medidas = [
     ["quartos", i.quartos, "quarto", "quartos"],
@@ -389,7 +424,9 @@ export function paginaDoImovel(i, origem, catalogo = null) {
   const visitar = zap(`Olá! Quero marcar uma visita ao ${ref}: ${link}`);
   const simular = zap(`Olá! Quero uma simulação de financiamento do ${ref}: ${link}`);
   const bt = (href, ic, texto, cheio) => `<a class="botao${cheio ? " cheio" : ""}" href="${esc(href)}" rel="noopener">${ic ? icone(ic) : ""}${texto}</a>`;
-  const maps = encodeURIComponent([bairro, i.uf || (/^campo grande$/i.test(i.cidade || "") ? "MS" : ""), "Brasil"].filter(Boolean).join(", "));
+  const ponto = Number(i.ponto?.lat) && Number(i.ponto?.lng) ? i.ponto : null;
+  const maps = encodeURIComponent(ponto ? `${Number(ponto.lat)},${Number(ponto.lng)}` : [bairro, i.uf || (/^campo grande$/i.test(i.cidade || "") ? "MS" : ""), "Brasil"].filter(Boolean).join(", "));
+  const linhas = quadroDeDetalhes(f);
   const outros = (Array.isArray(i.outros) ? i.outros : []).filter((o) => https(o.capa));
 
   return moldura({
@@ -410,8 +447,9 @@ export function paginaDoImovel(i, origem, catalogo = null) {
 ${medidas.length ? `<ul class="quadro${duas ? " duas" : ""}">${medidas.map(([k, n, t], x) => `<li${sobra === (duas ? 1 : 2) && x === medidas.length - 1 ? ' class="larga"' : ""}>${icone(k)}<b>${esc(n)}</b><span>${esc(t)}</span></li>`).join("")}</ul>` : ""}
 ${d.selos.length ? `<ul class="selos">${d.selos.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
 ${d.destaques.length ? `<section><h2>O que este imóvel oferece</h2><ul class="oferece">${d.destaques.map((s) => `<li>${icone("ok")}<span>${esc(s)}</span></li>`).join("")}</ul></section>` : ""}
+${linhas.length ? `<section><h2>Detalhes</h2><dl class="ficha">${linhas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : ""}
 ${d.texto.length ? `<section class="prosa"><h2>Sobre o imóvel</h2>${d.texto.map((t) => `<p>${esc(t)}</p>`).join("")}</section>` : ""}
-${bairro ? `<section><h2>Região</h2><iframe class="mapa" title="Mapa da região: ${esc(bairro)}" loading="lazy" src="https://www.google.com/maps?q=${maps}&amp;z=14&amp;hl=pt-BR&amp;output=embed"></iframe><p class="nota">${d.local.length ? esc(d.local.join(". ")) + ". " : ""}O mapa mostra a região aproximada. O endereço é combinado ao marcar a visita.</p></section>` : ""}
+${bairro ? `<section><h2>${i.endereco ? "Localização" : "Região"}</h2><iframe class="mapa" title="Mapa da região: ${esc(bairro)}" loading="lazy" src="https://www.google.com/maps?q=${maps}&amp;z=${ponto?.exato ? 17 : ponto ? 15 : 14}&amp;hl=pt-BR&amp;output=embed"></iframe><p class="nota">${f.reference ? esc(f.reference) + ". " : d.local.length ? esc(d.local.join(". ")) + ". " : ""}${i.endereco ? `${esc(i.endereco)}, ${esc(bairro)}.` : "O mapa mostra a região aproximada. O endereço é combinado ao marcar a visita."}</p></section>` : ""}
 </div>
 <aside class="lado" aria-label="Contato"><p class="tipo">${esc(tipo)}</p>${preco}<div class="contato">
 <div class="corretor"><img src="/logo-rodrigo-amaral.webp" alt="" width="64" height="64" loading="lazy"><div><b>${CORRETOR.nome}</b><span>Corretor de imóveis<br>${CORRETOR.creci}</span></div></div>

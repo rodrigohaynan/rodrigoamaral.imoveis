@@ -44,6 +44,7 @@ import { icon } from "./icons.js";
 import cloud, { phoneKey } from "./cloud.js";
 import { extrairTexto } from "./extrair.js";
 import * as anuncio from "./anuncio.js";
+import * as ficha from "./ficha.js";
 // false = demonstração no navegador; true = dados reais, com login
 let real = false;
 let page = "dashboard",
@@ -218,39 +219,46 @@ function editProperty(id, sourceId = "", draft = null) {
     ...draft,
   };
   const picker = real ? photoPicker(p.photos || [], draft?.files) : null;
+  // Imóvel antigo ou importado: a ficha já vem com o que a descrição diz
+  const lido = ficha.sugerir(p),
+    c = ficha.camposDaFicha({ p: lido ? { ...p, details: lido } : p, esc, field }),
+    parte = (nome, corpo, aberta = false, dica = "") =>
+      `<details class="full part" ${aberta ? "open" : ""}><summary>${nome}</summary><div class="form-grid">${dica ? `<p class="sub full">${dica}</p>` : ""}${corpo}</div></details>`;
   modal(
     id ? "Editar imóvel" : draft ? "Revisar imóvel importado" : "Cadastrar imóvel",
     form(
       (draft?.hint ? `<div class="full">${hint(draft.hint)}</div>` : "") +
-      field("Título do imóvel", "title", p.title, "text", "required maxlength=120", true) +
+        (id && lido ? `<div class="full">${hint("Marquei nas seções abaixo o que encontrei na descrição. Confira e salve.")}</div>` : "") +
+        field("Título do imóvel", "title", p.title, "text", "required maxlength=120", true) +
         (real
           ? field("Código (usado no WhatsApp)", "code", p.code || cloud.nextCode(), "text", "required maxlength=20") +
+            field("Preço anunciado (R$)", "price", p.price, "number", "min=0 step=1") +
             '<div class="full" id="photoBox"></div>'
-          : "") +
-        `<div class="field full"><label for="f-sourceId">Origem do imóvel</label><select id="f-sourceId" name="sourceId"><option value="">${real ? "Captação própria" : "Cadastro próprio / demonstrativo"}</option>${state.sources.map((s) => `<option value="${esc(s.id)}" ${s.id === p.sourceId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}${draft?.newSource ? `<option value="new" selected>${esc(draft.newSource)}</option>` : ""}</select></div>` +
-        field("Link de origem (só para você, não vai para o cliente)", "url", p.url, "url", "", true) +
-        selectField(
-          "Tipo",
-          "type",
-          ["Casa", "Apartamento", "Sobrado", "Terreno", "Comercial", "Kitnet", "Rural"],
-          p.type,
-        ) +
+          : field("Preço anunciado (R$)", "price", p.price, "number", "min=0 step=1")) +
+        selectField("Tipo", "type", ["Casa", "Apartamento", "Sobrado", "Terreno", "Comercial", "Kitnet", "Rural"], p.type) +
         selectField("Modalidade", "intent", ["Comprar", "Locação anual", "Temporada"], p.intent) +
-        field("Preço anunciado (R$)", "price", p.price, "number", "min=0 step=1") +
-        selectField(
-          "Disponibilidade",
-          "status",
-          ["A confirmar", "Disponível", "Reservado", "Indisponível"],
-          p.status,
-        ) +
-        field("Cidade", "city", p.city, "text", "required") +
-        field("Bairro", "neighborhood", p.neighborhood) +
-        field("Endereço (não aparece no site; o robô passa a quem pedir)", "address", p.address, "text", "maxlength=160 autocomplete=off", true) +
-        field("Quartos", "beds", p.beds, "number", "min=0 max=30") +
-        field("Banheiros", "baths", p.baths, "number", "min=0 max=30") +
-        field("Área (m²)", "area", p.area, "number", "min=0 step=1") +
+        selectField("Disponibilidade", "status", ["A confirmar", "Disponível", "Reservado", "Indisponível"], p.status) +
         field("Última conferência", "checkedAt", p.checkedAt, "date") +
-        `<div class="field full"><label for="f-notes">Características e observações</label><textarea id="f-notes" name="notes" rows="${p.notes ? 7 : 3}" maxlength="2000">${esc(p.notes)}</textarea>${real ? '<small class="sub">O robô envia este texto ao cliente.</small>' : ""}</div>`,
+        parte("Endereço e mapa", c.local, true) +
+        parte(
+          "Cômodos e medidas",
+          field("Quartos", "beds", p.beds, "number", "min=0 max=30") +
+            field("Banheiros", "baths", p.baths, "number", "min=0 max=30") +
+            field("Área construída (m²)", "area", p.area, "number", "min=0 step=any") +
+            c.medidas,
+          true,
+        ) +
+        parte("Características", c.caracteristicas) +
+        parte("Custos e condições", c.valores) +
+        parte("Documentação e ocupação", c.documentos, false, "O robô usa estas respostas. No site, não aparecem.") +
+        parte("Só para você", c.privado, false, "Não vai para o site nem para o cliente.") +
+        `<div class="field full"><label for="f-notes">Descrição para o cliente</label><textarea id="f-notes" name="notes" rows="${p.notes ? 7 : 3}" maxlength="2000">${esc(p.notes)}</textarea>${real ? '<small class="sub">O robô envia este texto ao cliente. Não coloque recado particular aqui.</small>' : ""}</div>` +
+        parte(
+          "Origem do anúncio",
+          `<div class="field full"><label for="f-sourceId">Origem do imóvel</label><select id="f-sourceId" name="sourceId"><option value="">${real ? "Captação própria" : "Cadastro próprio / demonstrativo"}</option>${state.sources.map((s) => `<option value="${esc(s.id)}" ${s.id === p.sourceId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}${draft?.newSource ? `<option value="new" selected>${esc(draft.newSource)}</option>` : ""}</select></div>` +
+            field("Link de origem (só para você, não vai para o cliente)", "url", p.url, "url", "", true),
+          !!draft,
+        ),
       "Salvar",
       id ? "askRemove:property:" + id : "",
     ),
@@ -260,7 +268,12 @@ function editProperty(id, sourceId = "", draft = null) {
         toast("O link deve ser HTTP ou HTTPS.");
         return;
       }
-      if (!f.city.trim()) return toast("Informe uma cidade.");
+      if (!f.city.trim()) {
+        const el = $("#f-city");
+        el.closest("details").open = true;
+        el.focus();
+        return toast("Informe uma cidade.");
+      }
       f.city = f.city.trim();
       if (f.sourceId && !url) {
         toast("Informe o link específico do anúncio externo.");
@@ -271,10 +284,12 @@ function editProperty(id, sourceId = "", draft = null) {
         return;
       }
       let row = {
-        ...f,
+        ...Object.fromEntries(Object.entries(f).filter(([k]) => !/^(d_|x_|feat:|lat$|lng$|geo$|moreFeatures$|showAddress$)/.test(k))),
         url,
         title: f.title.trim(),
         address: (f.address || "").trim(),
+        neighborhood: f.neighborhood.trim(),
+        ...ficha.lerFicha(f),
         price: +f.price,
         beds: +f.beds,
         baths: +f.baths,
@@ -330,6 +345,7 @@ function editProperty(id, sourceId = "", draft = null) {
     },
   );
   picker?.mount($("#photoBox"));
+  ficha.ligarMapa($("#modal form"), esc);
 }
 // Fotos do imóvel: a primeira marcada é a capa. Links de anúncios são copiados ao salvar.
 function photoPicker(urls, files = []) {
@@ -1173,13 +1189,14 @@ function propertyInfo(id) {
         ["Modalidade", p.intent === "Comprar" ? "Venda" : p.intent],
         ["Cidade", p.city],
         ["Bairro", p.neighborhood],
-        ["Endereço", p.address],
+        ["Endereço", [p.address, p.details?.complement].filter(Boolean).join(", ")],
+        ...ficha.resumo(p),
         ["Observações", p.notes],
         ["Origem", sourceById(p.sourceId)?.name || "Catálogo interno"],
         ["Conferência", p.checkedAt && displayDate(p.checkedAt)],
         ["Preço anterior", p.priceHistory?.length ? money(p.priceHistory.at(-1).old) : null],
       ],
-    )}${p.demo ? hint("Imóvel e foto de demonstração.") : p.sourceId && !isCurrent(p) ? hint("Confira o anúncio antes de recomendar este imóvel.", "warning") : ""}${safeURL(p.url) ? `<p class="sub"><a href="${esc(safeURL(p.url))}" target="_blank" rel="noopener noreferrer">Anúncio de origem ↗</a> · só para você</p>` : ""}<div class="formactions">${adPhotos(p).length ? button("Criar anúncio", "adMaker:" + id, true, "spark") : ""}${propertyLink(p) ? sourceLink(propertyLink(p), "Ver página ↗") + button("Copiar link do imóvel", "copyPage:" + id, false, "link") : ""}${botLink ? button("Copiar link do WhatsApp", "copyLink:" + id, false, "link") : ""}${button("Editar", "editProperty:" + id, false, "edit")}${button("Agendar visita", "newAt:" + id, true, "calendarPlus")}</div>`,
+    )}${p.demo ? hint("Imóvel e foto de demonstração.") : p.sourceId && !isCurrent(p) ? hint("Confira o anúncio antes de recomendar este imóvel.", "warning") : ""}${ficha.linkDoMapa(p.details) ? `<p>${sourceLink(ficha.linkDoMapa(p.details), "Abrir no mapa ↗")}</p>` : ""}${safeURL(p.url) ? `<p class="sub"><a href="${esc(safeURL(p.url))}" target="_blank" rel="noopener noreferrer">Anúncio de origem ↗</a> · só para você</p>` : ""}<div class="formactions">${adPhotos(p).length ? button("Criar anúncio", "adMaker:" + id, true, "spark") : ""}${propertyLink(p) ? sourceLink(propertyLink(p), "Ver página ↗") + button("Copiar link do imóvel", "copyPage:" + id, false, "link") : ""}${botLink ? button("Copiar link do WhatsApp", "copyLink:" + id, false, "link") : ""}${button("Editar", "editProperty:" + id, false, "edit")}${button("Agendar visita", "newAt:" + id, true, "calendarPlus")}</div>`,
   );
 }
 // ---------------------------------------------------------------- anúncio (feed, story, status)

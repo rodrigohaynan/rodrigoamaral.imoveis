@@ -249,6 +249,25 @@ export function cleanDescription(raw) {
     .trim();
 }
 
+/** O que o texto já diz, nos campos da ficha completa. */
+export function lerDetalhes(text) {
+  const r = rooms(text), a = areas(text), flat = plain(text);
+  const tem = AMENITIES.filter(([, p]) => p.test(flat)).map(([n]) => n);
+  const d = {
+    suites: r.suites,
+    parking: r.parking || +(flat.match(/(\d+) carros?\b/)?.[1] || 0) || (/\bgaragem\b/.test(flat) ? 1 : 0),
+    landArea: a.land && a.land !== a.built ? a.land : 0,
+    condoFee: feeOf(text, "cond(?:om[ií]nio|\\.)?"),
+    iptu: feeOf(text, "IPTU"),
+    furnished: /\bsemi-?mobiliad[oa]\b/.test(flat) ? "Semimobiliado" : tem.includes("Mobiliado") ? "Mobiliado" : "",
+    financing: tem.includes("Aceita financiamento") && !/nao aceita financia/.test(flat) ? "Sim" : "",
+    mcmv: /minha casa,? minha vida/.test(flat) ? "Sim" : "",
+    trade: tem.includes("Aceita permuta") && !/nao aceita (permuta|troca)/.test(flat) ? "Sim" : "",
+    features: tem.filter((n) => !["Mobiliado", "Aceita financiamento", "Aceita permuta", "Portaria"].includes(n)),
+  };
+  return Object.fromEntries(Object.entries(d).filter(([, v]) => v && !(Array.isArray(v) && !v.length)));
+}
+
 function build({ title, head, url, text, description, ld = {} }) {
   const all = `${head}\n${text}`,
     r = { ...rooms(text), ...rooms(head) },
@@ -290,6 +309,8 @@ function build({ title, head, url, text, description, ld = {} }) {
     baths: land ? 0 : number(ld.baths) || r.baths || 0,
     area: Math.round((land ? a.land || a.built : a.built || number(ld.area) || a.land) || 0),
     notes,
+    uf: body.uf || "",
+    details: lerDetalhes(all),
   };
 }
 

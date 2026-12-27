@@ -3809,3 +3809,19 @@ body:has(dialog[open]) {
 }
 .twin{margin-bottom:12px}.twin p:last-child{display:flex;flex-wrap:wrap;gap:6px 18px}
 .bubble:has(>.reaction){position:relative;margin-bottom:16px}.reaction{position:absolute;left:10px;bottom:-13px;padding:2px 7px;border-radius:999px;background:#fff;box-shadow:0 1px 4px rgb(6 20 35/.25);font-size:14px;line-height:1.3}
+
+/* Ficha completa do imóvel */
+#modal .part { margin: 0; border-top: 1px solid var(--line); }
+#modal .part > summary { padding: 13px 0; font-size: 15px; }
+#modal .part[open] { padding-bottom: 14px; }
+#modal .part > .form-grid { margin: 0; }
+.geo { display: grid; gap: 10px; }
+.geomap iframe { display: block; width: 100%; height: 240px; border: 0; border-radius: 10px; background: #eef1f5; }
+.geo .sub:empty, .geomap:empty { display: none; }
+.geo .actions { margin: 0; }
+.feats { display: flex; flex-wrap: wrap; gap: 7px; }
+.feats label { position: relative; cursor: pointer; }
+.feats input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.feats span { display: block; padding: 9px 13px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; }
+.feats input:checked + span { background: #1f5f2d; border-color: #1f5f2d; color: #fff; }
+.feats input:focus-visible + span { outline: 3px solid #4f9c38; outline-offset: 2px; }
