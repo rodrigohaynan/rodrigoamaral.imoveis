@@ -2975,7 +2975,7 @@ function doAction(action) {
       selected = l.id;
       simulate = false;
       drafts.set(l.id + "-human", {
-        text: `Oi, ${l.name.split(" ")[0]}! Confirmando nossa visita${p ? ` ao imóvel ${p.title}` : ""}: ${displayDate(a.date)}, às ${a.time}. Posso contar com você?`,
+        text: `Oi, ${l.name.split(" ")[0]}! Confirmando nossa visita${p ? ` (${p.title})` : ""}: ${displayDate(a.date)}, às ${a.time}. Posso contar com você?`,
         channel: lastChannel(l),
       });
       return openThread(l.id);
